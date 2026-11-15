@@ -9,6 +9,7 @@ import { useAuthStore } from "@/lib/store/authStore";
 import { displayUsername } from "@/lib/auth/username";
 import { sanitizeRecapMoves, type RecapMove } from "@/lib/race/raceRecap";
 import type { GyroStreamData } from "@/lib/gyro/solveGyro";
+import { GyroAssembler, chunkGyroStream, readGyroChunk, type GyroChunk } from "@/lib/race/gyroWire";
 import { asPenalty, asRacePhase, effectiveRaceMs, type RacePhase } from "@/lib/race/racePenalty";
 import type { Penalty } from "@/types";
 
@@ -67,6 +68,7 @@ type WireMessage =
   | { t: "start"; atMs: number }
   | { t: "finished"; timeMs: number; rawMs?: number; penalty?: Penalty; moves?: RecapMove[] }
   | { t: "phase"; phase: RacePhase }
+  | ({ t: "gyro" } & GyroChunk)
   | { t: "hasCube"; hasCube: boolean }
   | { t: "move"; token: string; timeStampMs: number }
   | { t: "rating"; rating: number };
@@ -99,6 +101,8 @@ interface RaceStoreState {
   myRecapMoves: RecapMove[] | null;
   /** This side's cube orientation through the solve when it has a gyro — kept for your own replay, never sent. */
   myGyroStream: GyroStreamData | null;
+  /** The opponent's cube orientation through their solve, once it has all arrived (it follows their finish) — lets their replay tilt the Gyro Twin. */
+  opponentGyroStream: GyroStreamData | null;
   /**
    * Where each racer is. Racers scramble, inspect and start on their own, so these differ: the screen
    * shows the opponent's phase live next to their cube. `opponentPhaseAtMs` is when this side heard of it.
@@ -173,6 +177,9 @@ function waitForIceGatheringComplete(conn: RTCPeerConnection): Promise<void> {
   });
 }
 
+/** Puts the opponent's gyro stream back together from the pieces that follow their finish. */
+const gyroParts = new GyroAssembler();
+
 function send(message: WireMessage): void {
   if (dc?.readyState === "open") dc.send(JSON.stringify(message));
 }
@@ -209,6 +216,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
       }
       if (msg.t === "scramble") {
         ratingSettled = false;
+        gyroParts.reset();
         set({
           scramble: msg.scramble,
           myReady: false,
@@ -220,6 +228,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
           opponentMoves: [],
           myRecapMoves: null,
           myGyroStream: null,
+          opponentGyroStream: null,
           myPhase: "waiting",
           opponentPhase: "waiting",
           opponentPhaseAtMs: null,
@@ -249,6 +258,10 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
           set({ raceState: "finished" });
           settleRating();
         }
+      } else if (msg.t === "gyro") {
+        const chunk = readGyroChunk(msg);
+        const whole = chunk ? gyroParts.add(chunk) : null;
+        if (whole) set({ opponentGyroStream: whole });
       } else if (msg.t === "phase") {
         const phase = asRacePhase(msg.phase);
         if (phase) set({ opponentPhase: phase, opponentPhaseAtMs: Date.now() });
@@ -332,6 +345,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
     opponentMoves: [],
     myRecapMoves: null,
     myGyroStream: null,
+    opponentGyroStream: null,
     myPhase: "waiting",
     opponentPhase: "waiting",
     opponentPhaseAtMs: null,
@@ -553,6 +567,8 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         myGyroStream: opts?.gyroStream ?? null,
       });
       send({ t: "finished", timeMs, rawMs, penalty, ...(moves && moves.length > 0 ? { moves } : {}) });
+      // Your cube's tilt through the solve follows, in small pieces, so the opponent's replay can show it too.
+      if (opts?.gyroStream) for (const chunk of chunkGyroStream(opts.gyroStream)) send({ t: "gyro", ...chunk });
       const { opponentTimeMs } = get();
       if (opponentTimeMs !== null) {
         set({ raceState: "finished" });
@@ -575,6 +591,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         opponentMoves: [],
         myRecapMoves: null,
         myGyroStream: null,
+        opponentGyroStream: null,
         myPhase: "waiting",
         opponentPhase: "waiting",
         opponentPhaseAtMs: null,
@@ -608,6 +625,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         opponentMoves: [],
         myRecapMoves: null,
         myGyroStream: null,
+        opponentGyroStream: null,
         myPhase: "waiting",
         opponentPhase: "waiting",
         opponentPhaseAtMs: null,
@@ -643,6 +661,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         opponentMoves: [],
         myRecapMoves: null,
         myGyroStream: null,
+        opponentGyroStream: null,
         myPhase: "waiting",
         opponentPhase: "waiting",
         opponentPhaseAtMs: null,

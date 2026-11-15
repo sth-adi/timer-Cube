@@ -90,6 +90,7 @@ export function RaceRecap({
   myMoves,
   opponentMoves,
   myGyroStream,
+  opponentGyroStream,
   opponentName = "Opponent",
 }: {
   scramble: string;
@@ -97,8 +98,9 @@ export function RaceRecap({
   opponentTimeMs: number;
   myMoves: RecapMove[] | null;
   opponentMoves: RecapMove[] | null;
-  /** Your own cube's recorded orientation, when it has a gyro — the opponent's isn't sent. */
+  /** Each racer's cube orientation through the solve, when their cube has a gyro. */
   myGyroStream?: GyroStreamData | null;
+  opponentGyroStream?: GyroStreamData | null;
   opponentName?: string;
 }) {
   const [view, setView] = useState<View>("splits");
@@ -174,7 +176,7 @@ export function RaceRecap({
         <SolveAnalysisPanels scramble={scramble} reconstruction={myMoves.map((m) => m.token).join(" ")} timeMs={myTimeMs} moveTimestamps={myMoves.map((m) => m.tMs)} gyroStream={myGyroStream} />
       )}
       {view === "them" && theirs && opponentMoves && (
-        <SolveAnalysisPanels scramble={scramble} reconstruction={opponentMoves.map((m) => m.token).join(" ")} timeMs={opponentTimeMs} moveTimestamps={opponentMoves.map((m) => m.tMs)} />
+        <SolveAnalysisPanels scramble={scramble} reconstruction={opponentMoves.map((m) => m.token).join(" ")} timeMs={opponentTimeMs} moveTimestamps={opponentMoves.map((m) => m.tMs)} gyroStream={opponentGyroStream} />
       )}
     </div>
   );

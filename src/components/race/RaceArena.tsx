@@ -91,6 +91,7 @@ export function RaceResult({
   const myRecapMoves = useRaceStore((s) => s.myRecapMoves);
   const opponentRecapMoves = useRaceStore((s) => s.opponentRecapMoves);
   const myGyroStream = useRaceStore((s) => s.myGyroStream);
+  const opponentGyroStream = useRaceStore((s) => s.opponentGyroStream);
 
   if (myTimeMs === null || opponentTimeMs === null || myRawMs === null || opponentRawMs === null) return null;
   const verdict = raceVerdict(myTimeMs, opponentTimeMs);
@@ -134,6 +135,7 @@ export function RaceResult({
         myMoves={myRecapMoves}
         opponentMoves={opponentRecapMoves}
         myGyroStream={myGyroStream}
+        opponentGyroStream={opponentGyroStream}
       />
     </div>
   );
