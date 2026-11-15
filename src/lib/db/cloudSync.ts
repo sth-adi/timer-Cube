@@ -494,6 +494,18 @@ export async function pushPublicStats(userId: string, username: string, state?: 
   if (error) throw error;
 }
 
+/** Whether the cloud has more of this account's solves than `localCount`. A failed count says no (the normal incremental pull then runs). */
+async function cloudHasMoreSolves(userId: string, localCount: number): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return false;
+  try {
+    const { count, error } = await withTimeout(supabase.from("solves").select("id", { count: "exact", head: true }).eq("user_id", userId));
+    return !error && count !== null && count > localCount;
+  } catch {
+    return false;
+  }
+}
+
 /** Thrown by an incremental fetch when the cloud has no `synced_at` column (the migration isn't applied, or was rolled back). */
 class SyncedAtMissing extends Error {}
 
@@ -520,8 +532,12 @@ export async function pullAll(
   // An empty solves table means nothing local to be incremental on top of: the sync marks live in
   // localStorage, so a wiped IndexedDB (cleared site data, eviction) leaves marks that claim the
   // device is up to date and an incremental pull would fetch almost nothing. Pull everything.
-  const localEmpty = (await db.solves.count()) === 0;
-  let since = localEmpty ? null : pullSince(mark, readStoredNumber(fullPullAtKey(userId)), readPushedAt(userId), startedAt);
+  // The same goes for a nearly empty one (a few solves recorded after the wipe): when the cloud
+  // holds more solves than this device, the device is missing some and an incremental pull can't
+  // find them. Local-only solves make the local count larger, never smaller, so this can't loop.
+  const localCount = await db.solves.count();
+  let since = pullSince(mark, readStoredNumber(fullPullAtKey(userId)), readPushedAt(userId), startedAt);
+  if (since !== null && (localCount === 0 || (await cloudHasMoreSolves(userId, localCount)))) since = null;
   const fetchAll = (from: number | null) =>
     Promise.all([
       fetchAllRows<SessionRow>(userId, "sessions", 500, from),
