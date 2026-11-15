@@ -13,6 +13,7 @@ import { GyroAssembler, chunkGyroStream, readGyroChunk, type GyroChunk } from "@
 import { asPenalty, asRacePhase, effectiveRaceMs, type RacePhase } from "@/lib/race/racePenalty";
 import type { Penalty } from "@/types";
 import { useSmartCubeStore } from "@/lib/store/smartCubeStore";
+import { applyRemoteMove } from "@/lib/race/moveRelay";
 
 /**
  * Live head-to-head racing over a direct WebRTC data channel. The race
@@ -71,7 +72,7 @@ type WireMessage =
   | { t: "phase"; phase: RacePhase }
   | ({ t: "gyro" } & GyroChunk)
   | { t: "hasCube"; hasCube: boolean }
-  | { t: "move"; token: string; timeStampMs: number }
+  | { t: "move"; token: string; timeStampMs: number; i?: number }
   | { t: "rating"; rating: number };
 
 export type RaceMode = "idle" | "hosting" | "joining";
@@ -145,7 +146,8 @@ interface RaceStoreState {
   disconnect: () => void;
   reset: () => void;
   setMyHasSmartCube: (hasCube: boolean) => void;
-  reportMove: (token: string, timeStampMs: number) => void;
+  /** Sends the turn at position `index` of your move list (a position that already exists replaces it). */
+  reportMove: (token: string, timeStampMs: number, index: number) => void;
 }
 
 let pc: RTCPeerConnection | null = null;
@@ -271,6 +273,8 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
           opponentPhase: "done",
           opponentRecapMoves: sanitizeRecapMoves(msg.moves),
         });
+        const finalMoves = sanitizeRecapMoves(msg.moves);
+        if (finalMoves) set({ opponentMoves: finalMoves.map((m) => ({ token: m.token, timeStampMs: m.tMs })) });
         const { myTimeMs } = get();
         if (myTimeMs !== null) {
           set({ raceState: "finished" });
@@ -287,7 +291,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
       } else if (msg.t === "hasCube") {
         set({ opponentHasSmartCube: msg.hasCube });
       } else if (msg.t === "move") {
-        set((s) => ({ opponentMoves: [...s.opponentMoves, { token: msg.token, timeStampMs: msg.timeStampMs }] }));
+        set((s) => ({ opponentMoves: applyRemoteMove(s.opponentMoves, msg.i, msg.token, msg.timeStampMs) }));
       } else if (msg.t === "rating") {
         set({ opponentRating: msg.rating });
       }
@@ -711,8 +715,8 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
       send({ t: "phase", phase });
     },
 
-    reportMove: (token, timeStampMs) => {
-      send({ t: "move", token, timeStampMs });
+    reportMove: (token, timeStampMs, index) => {
+      send({ t: "move", token, timeStampMs, i: index });
     },
   };
 });

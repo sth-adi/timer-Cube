@@ -8,6 +8,7 @@ import { useRaceStore } from "@/lib/store/raceStore";
 import { useSettingsStore } from "@/lib/store/settingsStore";
 import { useSmartCubeFlow } from "@/hooks/useSmartCubeFlow";
 import { useScrambleGuide } from "@/hooks/useScrambleGuide";
+import { firstChangedIndex } from "@/lib/race/moveRelay";
 import { summarizeSolveGyro } from "@/lib/gyro/solveGyro";
 import { inspectionPenaltyFor } from "@/components/timer/smartCubeSave";
 import { inspectionPenalty, INSPECTION_MS } from "@/lib/timer/timerMachine";
@@ -91,11 +92,13 @@ export function SmartRaceSide({ scramble }: { scramble: string }) {
   }, [phase, setMyPhase]);
 
   // Every new turn goes to the opponent the instant it happens, so they can watch the solve live.
-  const relayedRef = useRef(0);
+  // The list is not append-only (two quarter turns become one double turn by replacing the last entry), so
+  // turns go by position: from the first one that differs from what the opponent already has.
+  const sentRef = useRef<{ token: string; timeStampMs: number }[]>([]);
   useEffect(() => {
-    if (moves.length === 0) relayedRef.current = 0;
-    for (let i = relayedRef.current; i < moves.length; i++) reportMove(moves[i].token, moves[i].timeStampMs);
-    relayedRef.current = moves.length;
+    const from = firstChangedIndex(sentRef.current, moves);
+    for (let i = from; i < moves.length; i++) reportMove(moves[i].token, moves[i].timeStampMs, i);
+    sentRef.current = moves.map((m) => ({ token: m.token, timeStampMs: m.timeStampMs }));
   }, [moves, reportMove]);
 
   // Finished the moment the cube reads solved, timed by the cube's own clock from your first turn.
