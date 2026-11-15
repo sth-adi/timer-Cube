@@ -3,11 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
-import { getCubeEngineClient } from "@/lib/cube-engine/client";
-import type { AnalyzeResult } from "@/lib/analysis/analyze";
-import { SolveReplay } from "@/components/analysis/SolveReplay";
-import { PhaseBreakdownCards } from "@/components/analysis/PhaseBreakdown";
-import { FindingsList } from "@/components/analysis/FindingsList";
+import { SolveAnalysisPanels } from "@/components/analysis/SolveAnalysisPanels";
 import { fetchFriendSolveDetail, type FriendSolveDetail } from "@/lib/social/friends";
 import { formatTime } from "@/lib/utils/time";
 import { solveFinalMs } from "@/types";
@@ -18,7 +14,6 @@ import { solveFinalMs } from "@/types";
  */
 export function FriendSolveView({ friendId, friendName, solveId, onBack }: { friendId: string; friendName: string; solveId: string; onBack: () => void }) {
   const [detail, setDetail] = useState<FriendSolveDetail | null | "loading">("loading");
-  const [result, setResult] = useState<AnalyzeResult | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -26,16 +21,6 @@ export function FriendSolveView({ friendId, friendName, solveId, onBack }: { fri
       const d = await fetchFriendSolveDetail(friendId, solveId);
       if (cancelled) return;
       setDetail(d);
-      const recon = d?.solve.reconstruction;
-      if (!d || !recon) return;
-      try {
-        const client = getCubeEngineClient();
-        await client.ready();
-        const analyzed = await client.analyzeSolve({ scramble: d.solve.scramble, reconstruction: recon, timeMs: d.solve.timeMs });
-        if (!cancelled) setResult(analyzed);
-      } catch {
-        // A solve the analyzer can't model still shows its scramble and raw reconstruction below.
-      }
     })();
     return () => {
       cancelled = true;
@@ -43,7 +28,6 @@ export function FriendSolveView({ friendId, friendName, solveId, onBack }: { fri
   }, [friendId, solveId]);
 
   const solve = detail !== "loading" ? detail?.solve : null;
-  const phases = result?.ok ? result.phases : [];
   const final = solve ? solveFinalMs(solve) : null;
 
   return (
@@ -81,55 +65,15 @@ export function FriendSolveView({ friendId, friendName, solveId, onBack }: { fri
 
           {!solve.reconstruction && <p className="px-1 text-xs text-muted">No reconstruction was recorded for this solve (it wasn&apos;t timed on a smart cube).</p>}
 
-          {solve.reconstruction && result === null && (
-            <SkeletonGroup label="Analyzing" className="flex flex-col gap-2 px-1">
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-3/4" />
-            </SkeletonGroup>
-          )}
-
-          {solve.reconstruction && result && !result.ok && (
-            <div className="border-t border-border px-1 pt-4">
-              <p className="mb-1 text-sm font-semibold">Detailed analysis isn&apos;t available for this solve</p>
-              <p className="break-words font-mono text-xs leading-relaxed text-foreground/80">{solve.reconstruction}</p>
-            </div>
-          )}
-
-          {result && result.ok && (
-            <>
-              <div className="px-1">
-                <p className="max-w-[65ch] text-pretty text-sm leading-relaxed">{result.summary}</p>
-                <div className="tabular-timer mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                  <span>
-                    Cross on <span className="text-foreground">{result.crossFace}</span>
-                  </span>
-                  <span>
-                    <span className="text-foreground">{result.metrics.stm}</span> STM · <span className="text-foreground">{result.metrics.qtm}</span> QTM ·{" "}
-                    <span className="text-foreground">{result.metrics.rotations}</span> rotations
-                  </span>
-                  {result.tps !== undefined && (
-                    <span>
-                      <span className="text-foreground">{result.tps.toFixed(1)}</span> TPS
-                    </span>
-                  )}
-                </div>
-              </div>
-              <FindingsList findings={result.findings} />
-              {phases.length > 0 && (
-                <SolveReplay
-                  scramble={result.scramble}
-                  phases={phases}
-                  moves={result.moves}
-                  findings={result.findings}
-                  summary={result.summary}
-                  moveTimestamps={detail.moveTimestamps ?? undefined}
-                  totalMs={solve.timeMs}
-                  gyroStream={detail.gyroStream}
-                  eventTag={solve.event}
-                />
-              )}
-              <PhaseBreakdownCards phases={phases} />
-            </>
+          {solve.reconstruction && (
+            <SolveAnalysisPanels
+              scramble={solve.scramble}
+              reconstruction={solve.reconstruction}
+              timeMs={solve.timeMs}
+              moveTimestamps={detail.moveTimestamps}
+              gyroStream={detail.gyroStream}
+              eventTag={solve.event}
+            />
           )}
         </>
       )}

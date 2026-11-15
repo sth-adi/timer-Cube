@@ -6,7 +6,10 @@ import { useRaceStore, type RaceCubeMove } from "@/lib/store/raceStore";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuthStore } from "@/lib/store/authStore";
 import { fetchRaceLeaderboard, type RaceLeaderboard } from "@/lib/social/raceRating";
-import { useSmartCubeStore } from "@/lib/store/smartCubeStore";
+import { getGyroLog, useSmartCubeStore } from "@/lib/store/smartCubeStore";
+import { calibrationFor, useGyroStore } from "@/lib/store/gyroStore";
+import { summarizeSolveGyro } from "@/lib/gyro/solveGyro";
+import { RaceRecap } from "@/components/race/RaceRecap";
 import { useSmartCubeFlow } from "@/hooks/useSmartCubeFlow";
 import { LiveCubeMimic } from "@/components/timer/LiveCubeMimic";
 import { ScrambleNet } from "@/components/scramble/ScrambleNet";
@@ -258,6 +261,9 @@ export function RaceMode() {
     raceState,
     myTimeMs,
     opponentTimeMs,
+    myRecapMoves,
+    opponentRecapMoves,
+    myGyroStream,
     myHasSmartCube,
     opponentHasSmartCube,
     opponentMoves,
@@ -318,6 +324,7 @@ export function RaceMode() {
   const scMoves = useSmartCubeStore((s) => s.moves);
   const scStartedAtMs = useSmartCubeStore((s) => s.startedAtMs);
   const scSolvedAtMs = useSmartCubeStore((s) => s.solvedAtMs);
+  const protocolName = useSmartCubeStore((s) => s.protocolName);
   useSmartCubeFlow(scramble ?? "");
 
   // Tell the opponent whether a smart cube is driving this side, so they
@@ -349,8 +356,16 @@ export function RaceMode() {
     if (scSolvedAtMs === null || scStartedAtMs === null) return;
     if (autoFinishedAtRef.current === scSolvedAtMs) return;
     autoFinishedAtRef.current = scSolvedAtMs;
-    finish(scSolvedAtMs - scStartedAtMs);
-  }, [smartCubeConnected, raceState, myTimeMs, scSolvedAtMs, scStartedAtMs, finish]);
+    // The turns, timed from this racer's own first turn, go to the opponent with the finish so both sides can build the recap.
+    const turns = scMoves.map((m) => ({ token: m.token, tMs: Math.max(0, m.timeStampMs - scStartedAtMs) }));
+    let gyroStream = null;
+    try {
+      gyroStream = summarizeSolveGyro(getGyroLog(), useGyroStore.getState().ref, calibrationFor(protocolName).calibration, scMoves, scStartedAtMs)?.stream ?? null;
+    } catch {
+      // No gyro read: the recap just has no Gyro Twin.
+    }
+    finish(scSolvedAtMs - scStartedAtMs, turns, gyroStream);
+  }, [smartCubeConnected, raceState, myTimeMs, scSolvedAtMs, scStartedAtMs, scMoves, protocolName, finish]);
 
   if (!webrtcSupported) {
     return (
@@ -635,6 +650,17 @@ export function RaceMode() {
                   </button>
                 ) : (
                   <p className="mt-1 text-[11px] text-muted-2">Waiting for the host to start a rematch…</p>
+                )}
+                {scramble && (
+                  <RaceRecap
+                    key={scramble}
+                    scramble={scramble}
+                    myTimeMs={myTimeMs}
+                    opponentTimeMs={opponentTimeMs}
+                    myMoves={myRecapMoves}
+                    opponentMoves={opponentRecapMoves}
+                    myGyroStream={myGyroStream}
+                  />
                 )}
               </div>
             )}

@@ -7,6 +7,8 @@ import { findMatch, submitMatchAnswer } from "@/lib/social/raceMatchmaking";
 import { fetchRaceRating, nextRating, updateRaceRating } from "@/lib/social/raceRating";
 import { useAuthStore } from "@/lib/store/authStore";
 import { displayUsername } from "@/lib/auth/username";
+import { sanitizeRecapMoves, type RecapMove } from "@/lib/race/raceRecap";
+import type { GyroStreamData } from "@/lib/gyro/solveGyro";
 
 /**
  * Live head-to-head racing over a direct WebRTC data channel. The race
@@ -61,7 +63,7 @@ type WireMessage =
   | { t: "scramble"; scramble: string }
   | { t: "ready"; ready: boolean }
   | { t: "start"; atMs: number }
-  | { t: "finished"; timeMs: number }
+  | { t: "finished"; timeMs: number; moves?: RecapMove[] }
   | { t: "hasCube"; hasCube: boolean }
   | { t: "move"; token: string; timeStampMs: number }
   | { t: "rating"; rating: number };
@@ -90,6 +92,12 @@ interface RaceStoreState {
   opponentHasSmartCube: boolean;
   /** Every move the opponent's smart cube has reported so far this attempt — feeds a LiveCubeMimic on this side, same shape it already consumes locally in SmartCubeTimer. */
   opponentMoves: RaceCubeMove[];
+  /** This side's finished solve, turn by turn, once it has finished with a smart cube (null otherwise). Sent to the opponent with the finish, and drives the recap. */
+  myRecapMoves: RecapMove[] | null;
+  /** This side's cube orientation through the solve when it has a gyro — kept for your own replay, never sent. */
+  myGyroStream: GyroStreamData | null;
+  /** The opponent's finished solve, turn by turn — null for a keyboard racer or an older client that doesn't send it. */
+  opponentRecapMoves: RecapMove[] | null;
   /** True only while quickMatch() is actively searching — distinct from `busy` (which also covers e.g. a code lookup) so the UI can show "Finding an opponent…" specifically. */
   matchmaking: boolean;
   /** This account's current race rating, once fetched/settled — null if signed out or not yet known. */
@@ -110,7 +118,7 @@ interface RaceStoreState {
   /** No code at all: claims a stranger's waiting offer if one exists, otherwise posts our own and waits to be claimed. */
   quickMatch: () => Promise<void>;
   setReady: (ready: boolean) => void;
-  finish: (timeMs: number) => void;
+  finish: (timeMs: number, moves?: RecapMove[], gyroStream?: GyroStreamData | null) => void;
   rematch: () => Promise<void>;
   disconnect: () => void;
   reset: () => void;
@@ -193,6 +201,9 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
           myTimeMs: null,
           opponentTimeMs: null,
           opponentMoves: [],
+          myRecapMoves: null,
+          myGyroStream: null,
+          opponentRecapMoves: null,
           ratingDelta: null,
         });
       } else if (msg.t === "ready") {
@@ -201,7 +212,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
       } else if (msg.t === "start") {
         scheduleCountdown(msg.atMs);
       } else if (msg.t === "finished") {
-        set({ opponentTimeMs: msg.timeMs });
+        set({ opponentTimeMs: msg.timeMs, opponentRecapMoves: sanitizeRecapMoves(msg.moves) });
         const { myTimeMs } = get();
         if (myTimeMs !== null) {
           set({ raceState: "finished" });
@@ -285,6 +296,9 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
     myHasSmartCube: false,
     opponentHasSmartCube: false,
     opponentMoves: [],
+    myRecapMoves: null,
+    myGyroStream: null,
+    opponentRecapMoves: null,
     matchmaking: false,
     myRating: null,
     opponentRating: null,
@@ -485,9 +499,9 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
       maybeStartRace();
     },
 
-    finish: (timeMs) => {
-      set({ myTimeMs: timeMs });
-      send({ t: "finished", timeMs });
+    finish: (timeMs, moves, gyroStream) => {
+      set({ myTimeMs: timeMs, myRecapMoves: moves && moves.length > 0 ? moves : null, myGyroStream: gyroStream ?? null });
+      send({ t: "finished", timeMs, ...(moves && moves.length > 0 ? { moves } : {}) });
       const { opponentTimeMs } = get();
       if (opponentTimeMs !== null) {
         set({ raceState: "finished" });
@@ -508,6 +522,9 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         myTimeMs: null,
         opponentTimeMs: null,
         opponentMoves: [],
+        myRecapMoves: null,
+        myGyroStream: null,
+        opponentRecapMoves: null,
         ratingDelta: null,
       });
       send({ t: "scramble", scramble });
@@ -531,6 +548,9 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         myHasSmartCube: false,
         opponentHasSmartCube: false,
         opponentMoves: [],
+        myRecapMoves: null,
+        myGyroStream: null,
+        opponentRecapMoves: null,
         matchmaking: false,
         opponentRating: null,
         ratingDelta: null,
@@ -556,6 +576,9 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         myHasSmartCube: false,
         opponentHasSmartCube: false,
         opponentMoves: [],
+        myRecapMoves: null,
+        myGyroStream: null,
+        opponentRecapMoves: null,
         matchmaking: false,
         opponentRating: null,
         ratingDelta: null,
