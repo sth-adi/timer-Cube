@@ -517,7 +517,11 @@ export async function pullAll(
   if (!supabase) return { result: { addedSessions: 0, addedSolves: 0, updated: 0, removed: 0 }, cloudRevisions: new Map(), complete: true, solves: null };
   const startedAt = Date.now();
   const mark = readStoredNumber(pullMarkKey(userId));
-  let since = pullSince(mark, readStoredNumber(fullPullAtKey(userId)), readPushedAt(userId), startedAt);
+  // An empty solves table means nothing local to be incremental on top of: the sync marks live in
+  // localStorage, so a wiped IndexedDB (cleared site data, eviction) leaves marks that claim the
+  // device is up to date and an incremental pull would fetch almost nothing. Pull everything.
+  const localEmpty = (await db.solves.count()) === 0;
+  let since = localEmpty ? null : pullSince(mark, readStoredNumber(fullPullAtKey(userId)), readPushedAt(userId), startedAt);
   const fetchAll = (from: number | null) =>
     Promise.all([
       fetchAllRows<SessionRow>(userId, "sessions", 500, from),
