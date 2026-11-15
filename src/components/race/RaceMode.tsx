@@ -8,7 +8,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuthStore } from "@/lib/store/authStore";
 import { fetchRaceLeaderboard, type RaceLeaderboard } from "@/lib/social/raceRating";
 import { useSmartCubeStore } from "@/lib/store/smartCubeStore";
-import { ScrambleNet } from "@/components/scramble/ScrambleNet";
+import { ConnectControls } from "@/components/smartcube/ConnectControls";
 import { cn } from "@/lib/utils/cn";
 
 const webrtcSupported = typeof window !== "undefined" && "RTCPeerConnection" in window;
@@ -143,12 +143,8 @@ export function RaceMode() {
     roomCode,
     connected,
     scramble,
-    myReady,
-    opponentReady,
-    startAtMs,
     raceState,
     myHasSmartCube,
-    opponentHasSmartCube,
     matchmaking,
     myRating,
     opponentRating,
@@ -159,7 +155,6 @@ export function RaceMode() {
     hostQuick,
     joinQuick,
     quickMatch,
-    setReady,
     rematch,
     disconnect,
     reset,
@@ -169,7 +164,6 @@ export function RaceMode() {
   const [pasteValue, setPasteValue] = useState("");
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [manualJoin, setManualJoin] = useState(false);
-  const [countdownLabel, setCountdownLabel] = useState("");
   // `mode` is set once (hosting/joining) and never flips mid-session, so it
   // doubles as "am I the host" for the whole connected lifetime too.
   const isHost = mode === "hosting";
@@ -183,18 +177,6 @@ export function RaceMode() {
     setJoinCodeInput("");
     setManualJoin(false);
   };
-
-  useEffect(() => {
-    if (raceState !== "countdown" || startAtMs === null) return;
-    let raf: number;
-    const tick = () => {
-      const remaining = Math.ceil((startAtMs - Date.now()) / 1000);
-      setCountdownLabel(remaining > 0 ? String(remaining) : "GO");
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [raceState, startAtMs]);
 
   const smartCubeConnected = useSmartCubeStore((s) => s.connected);
 
@@ -211,8 +193,6 @@ export function RaceMode() {
       </div>
     );
   }
-
-  const bothReady = myReady && opponentReady;
 
   return (
     <div className={cn("flex w-full flex-col gap-3 pb-4", raceState === "running" || raceState === "finished" ? "max-w-4xl" : "max-w-xl")}>
@@ -381,41 +361,33 @@ export function RaceMode() {
 
         {connected && (
           <div className="flex flex-col gap-3">
-            {scramble && raceState === "lobby" && (
-              <>
-                <div className="mx-auto w-full max-w-[13rem]">
-                  <ScrambleNet scramble={scramble} className="w-full" />
-                </div>
-                <p className="tabular-timer break-words text-center text-sm font-medium leading-relaxed text-foreground/90">{scramble}</p>
-                <div className="flex items-center justify-center gap-3 text-[11px]">
-                  <span className={cn("flex items-center gap-1", myReady ? "text-success" : "text-muted-2")}>
-                    {myHasSmartCube && <Bluetooth size={11} strokeWidth={1.75} />} You {myReady ? "ready" : "not ready"}
-                    {myRating !== null && <RatingBadge rating={myRating} />}
+            {(myRating !== null || opponentRating !== null) && raceState !== "finished" && (
+              <div className="flex items-center justify-center gap-3 text-[11px] text-muted-2">
+                {myRating !== null && (
+                  <span className="flex items-center gap-1">
+                    You <RatingBadge rating={myRating} />
                   </span>
-                  <span className={cn("flex items-center gap-1", opponentReady ? "text-success" : "text-muted-2")}>
-                    {opponentHasSmartCube && <Bluetooth size={11} strokeWidth={1.75} />} Opponent {opponentReady ? "ready" : "not ready"}
-                    {opponentRating !== null && <RatingBadge rating={opponentRating} />}
+                )}
+                {opponentRating !== null && (
+                  <span className="flex items-center gap-1">
+                    Opponent <RatingBadge rating={opponentRating} />
                   </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReady(!myReady)}
-                  className={cn(
-                    "self-center rounded-lg px-4 py-2 text-xs font-semibold",
-                    myReady ? "bg-bg-panel-2 text-foreground" : "bg-accent text-accent-fg",
-                  )}
-                >
-                  {myReady ? "Cancel ready" : "I'm ready"}
-                </button>
-                {bothReady && <p className="text-center text-[11px] text-muted-2">Starting…</p>}
-              </>
+                )}
+              </div>
             )}
 
-            {raceState === "countdown" && (
-              <p className="py-8 text-center text-6xl font-bold text-accent">{countdownLabel}</p>
+            {!scramble && <p className="py-6 text-center text-xs text-muted-2">Connected, getting the scramble…</p>}
+
+            {raceState === "running" && scramble && !smartCubeConnected && (
+              <div className="flex flex-col items-center gap-1.5 rounded-lg bg-bg-panel-2 p-3">
+                <p className="flex items-center gap-1.5 text-[11px] text-muted">
+                  <Bluetooth size={12} className="text-accent" strokeWidth={1.75} /> Connect a smart cube for the guided scramble, live cube and splits
+                </p>
+                <ConnectControls label="Connect smart cube" />
+              </div>
             )}
 
-            {raceState === "running" && scramble && <RaceArena scramble={scramble} hasCube={myHasSmartCube} />}
+            {raceState === "running" && scramble && <RaceArena key={scramble} scramble={scramble} hasCube={myHasSmartCube} />}
 
             {raceState === "finished" && scramble && (
               <RaceResult scramble={scramble} isHost={isHost} onRematch={() => void rematch()} myRating={myRating} ratingDelta={ratingDelta} />

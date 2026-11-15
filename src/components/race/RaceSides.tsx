@@ -40,6 +40,25 @@ function FinalTime({ rawMs, timeMs, penalty }: { rawMs: number; timeMs: number; 
   );
 }
 
+/** Ends your attempt as a DNF, so a race one racer can't finish still ends and a rematch can start. Asks twice. */
+function GiveUpButton({ onGiveUp }: { onGiveUp: () => void }) {
+  const [sure, setSure] = useState(false);
+  return sure ? (
+    <span className="flex items-center gap-2 text-[11px]">
+      <button type="button" onClick={onGiveUp} className="rounded-md bg-danger/15 px-2.5 py-1 font-semibold text-danger">
+        Yes, take a DNF
+      </button>
+      <button type="button" onClick={() => setSure(false)} className="text-muted-2 hover:text-foreground">
+        Keep going
+      </button>
+    </span>
+  ) : (
+    <button type="button" onClick={() => setSure(true)} className="text-[11px] text-muted-2 underline hover:text-danger">
+      Give up (DNF)
+    </button>
+  );
+}
+
 /**
  * Your side of the race on a smart cube, on your own schedule: the scramble is walked through turn by
  * turn (with the fix when you slip), inspection starts the moment the cube matches it and runs on its
@@ -96,6 +115,11 @@ export function SmartRaceSide({ scramble }: { scramble: string }) {
   }, [done, solvedAtMs, startedAtMs, moves, protocolName, flow.inspectionStartedAtMs, finish]);
 
   const lastMoveMs = moves[moves.length - 1]?.timeStampMs ?? startedAtMs ?? 0;
+  const giveUp = () => {
+    if (done) return;
+    useSmartCubeStore.getState().cancel();
+    finish(0, { penalty: "dnf" });
+  };
 
   return (
     <div className="flex min-h-[19rem] flex-col items-center justify-center gap-3 py-2">
@@ -136,6 +160,7 @@ export function SmartRaceSide({ scramble }: { scramble: string }) {
           <p className="text-[11px] text-muted-2">Inspection (15s) starts the moment your cube matches the scramble.</p>
         </>
       )}
+      {!done && <GiveUpButton onGiveUp={giveUp} />}
     </div>
   );
 }
@@ -194,7 +219,7 @@ export function ManualRaceSide({ scramble }: { scramble: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return;
+      if (e.code !== "Space" || e.repeat || done) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
       e.preventDefault();
@@ -240,6 +265,7 @@ export function ManualRaceSide({ scramble }: { scramble: string }) {
             {stage === "idle" ? (inspectionEnabled ? "Scrambled, start inspection" : "Start solve") : stage === "inspecting" ? "Start solve" : "Stop"}
           </button>
           <p className="text-[11px] text-muted-2">or press Space</p>
+          <GiveUpButton onGiveUp={() => finish(0, { penalty: "dnf" })} />
         </>
       )}
     </div>
@@ -283,7 +309,7 @@ export function OpponentStage({ scramble, large = false }: { scramble: string; l
 
       {opponentHasSmartCube ? (
         <div className={cn("w-full overflow-hidden rounded-xl bg-bg-panel-2", large ? "aspect-square max-h-[70vh]" : "aspect-square max-h-[22rem]")}>
-          <LiveCubeMimic scramble={scramble} moves={opponentMoves} idle={opponentPhase !== "solving" && !done} className="h-full w-full" />
+          <LiveCubeMimic remote scramble={scramble} moves={opponentMoves} idle={opponentPhase !== "solving" && !done} className="h-full w-full" />
         </div>
       ) : (
         <div className="flex h-40 w-full items-center justify-center rounded-xl bg-bg-panel-2">

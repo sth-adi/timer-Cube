@@ -76,6 +76,7 @@ export function LiveCubeMimic({
   moves,
   className,
   idle = false,
+  remote = false,
 }: {
   scramble: string;
   moves: readonly SmartCubeMove[];
@@ -86,6 +87,11 @@ export function LiveCubeMimic({
    * attempt starts with a ready player and only has to move the turns in — the same instance, never rebuilt.
    */
   idle?: boolean;
+  /**
+   * These are someone else's turns (the other racer's cube), so the cube connected here says nothing about
+   * them: the mimic is never checked against, or corrected to, this device's own cube.
+   */
+  remote?: boolean;
 }) {
   const tokens = useMemo(() => moves.map((m) => m.token), [moves]);
   // True for the cuber's own live solve: these are the store's own moves, and a solve is running.
@@ -105,7 +111,7 @@ export function LiveCubeMimic({
     }
   }, [shownAlg]);
   // "wait": the cube's state differs from the mimic's and can be believed — the timer below decides whether it stays that way.
-  const verdict = idle || expected === null ? "agree" : mimicSyncVerdict({ expected, facelets: liveFacelets, unreliable, stableForMs: 0 });
+  const verdict = idle || remote || expected === null ? "agree" : mimicSyncVerdict({ expected, facelets: liveFacelets, unreliable, stableForMs: 0 });
   useEffect(() => {
     if (verdict !== "wait" || expected === null) return;
     let cancelled = false;

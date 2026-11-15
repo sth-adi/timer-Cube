@@ -127,6 +127,9 @@ function MyHeat({ round }: { round: RoomRound }) {
   const scStarted = useSmartCubeStore((s) => s.startedAtMs);
   const scSolved = useSmartCubeStore((s) => s.solvedAtMs);
   const flow = useSmartCubeFlow(round.scramble);
+  // A solve the cube finished before this heat (the last round, or the solo timer) is not this heat's result.
+  const [staleSolved] = useState(() => useSmartCubeStore.getState().solvedAtMs);
+  const fromBefore = staleSolved !== null && scSolved === staleSolved;
   const finished = myResult !== undefined;
   const now = useNow(!finished);
   const running = now >= round.startAt;
@@ -155,19 +158,19 @@ function MyHeat({ round }: { round: RoomRound }) {
   const relayed = useRef(0);
   useEffect(() => {
     if (scMoves.length === 0) relayed.current = 0;
-    if (!cube || finished) return;
+    if (!cube || finished || fromBefore) return;
     for (let i = relayed.current; i < scMoves.length; i++) relayMove({ token: scMoves[i].token, timeStampMs: scMoves[i].timeStampMs });
     relayed.current = scMoves.length;
-  }, [scMoves, cube, finished, relayMove]);
+  }, [scMoves, cube, finished, fromBefore, relayMove]);
 
   // Smart cube: the cube's own clock decides the time, same as a 1v1 race.
   const autoAt = useRef<number | null>(null);
   useEffect(() => {
-    if (!cube || finished || scSolved === null || scStarted === null || autoAt.current === scSolved) return;
+    if (!cube || finished || fromBefore || scSolved === null || scStarted === null || autoAt.current === scSolved) return;
     autoAt.current = scSolved;
     stoppedRef.current = true;
     finish(scSolved - scStarted);
-  }, [cube, finished, scSolved, scStarted, finish]);
+  }, [cube, finished, fromBefore, scSolved, scStarted, finish]);
 
   const countdown = Math.ceil((round.startAt - now) / 1000);
   return (
@@ -227,7 +230,7 @@ function RacerTile({ id, round }: { id: string; round: RoomRound }) {
         <p className="tabular-timer py-3 text-center text-xl font-bold text-foreground">{result === null ? "DNF" : formatTime(result)}</p>
       ) : moves && moves.length > 0 ? (
         <div className="h-24 w-full overflow-hidden rounded-lg">
-          <LiveCubeMimic scramble={round.scramble} moves={moves} className="h-full w-full" />
+          <LiveCubeMimic remote scramble={round.scramble} moves={moves} className="h-full w-full" />
         </div>
       ) : (
         <p className="tabular-timer py-3 text-center text-xl font-bold text-muted">

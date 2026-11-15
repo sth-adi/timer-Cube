@@ -12,6 +12,7 @@ import type { GyroStreamData } from "@/lib/gyro/solveGyro";
 import { GyroAssembler, chunkGyroStream, readGyroChunk, type GyroChunk } from "@/lib/race/gyroWire";
 import { asPenalty, asRacePhase, effectiveRaceMs, type RacePhase } from "@/lib/race/racePenalty";
 import type { Penalty } from "@/types";
+import { useSmartCubeStore } from "@/lib/store/smartCubeStore";
 
 /**
  * Live head-to-head racing over a direct WebRTC data channel. The race
@@ -180,6 +181,16 @@ function waitForIceGatheringComplete(conn: RTCPeerConnection): Promise<void> {
 /** Puts the opponent's gyro stream back together from the pieces that follow their finish. */
 const gyroParts = new GyroAssembler();
 
+/**
+ * Drops whatever attempt the smart cube store is holding. A round must start from a clean cube state: a
+ * finished solve left over from the last round (or the solo timer) would otherwise be read as this
+ * round's result the moment the race screen mounts. Also run on leaving, so the solo timer never
+ * picks a race solve up and saves it against its own scramble.
+ */
+function clearCubeAttempt(): void {
+  useSmartCubeStore.getState().cancel();
+}
+
 function send(message: WireMessage): void {
   if (dc?.readyState === "open") dc.send(JSON.stringify(message));
 }
@@ -194,7 +205,12 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
       // finally a channel to send it on.
       if (isHost) {
         const { scramble } = get();
-        if (scramble) send({ t: "scramble", scramble });
+        if (scramble) {
+          // Racers go straight in: each scrambles, inspects and starts on their own.
+          clearCubeAttempt();
+          set({ raceState: "running" });
+          send({ t: "scramble", scramble });
+        }
       }
       // Rating is per-account, not per-role — both sides look themselves up
       // and send it, independent of who's hosting vs joining.
@@ -206,7 +222,7 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         });
       }
     };
-    channel.onclose = () => set({ connected: false });
+    channel.onclose = () => set({ connected: false, error: "The connection to your opponent was lost." });
     channel.onmessage = (event) => {
       let msg: WireMessage;
       try {
@@ -215,14 +231,16 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         return;
       }
       if (msg.t === "scramble") {
+        if (typeof msg.scramble !== "string" || !msg.scramble) return;
         ratingSettled = false;
         gyroParts.reset();
+        clearCubeAttempt();
         set({
           scramble: msg.scramble,
           myReady: false,
           opponentReady: false,
           startAtMs: null,
-          raceState: "lobby",
+          raceState: "running",
           myTimeMs: null,
           opponentTimeMs: null,
           opponentMoves: [],
@@ -264,7 +282,8 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
         if (whole) set({ opponentGyroStream: whole });
       } else if (msg.t === "phase") {
         const phase = asRacePhase(msg.phase);
-        if (phase) set({ opponentPhase: phase, opponentPhaseAtMs: Date.now() });
+        // Before their first turn the opponent's cube is at the scramble: any turns held from an earlier attempt are dropped.
+        if (phase) set({ opponentPhase: phase, opponentPhaseAtMs: Date.now(), ...(phase === "scrambling" || phase === "inspecting" ? { opponentMoves: [] } : {}) });
       } else if (msg.t === "hasCube") {
         set({ opponentHasSmartCube: msg.hasCube });
       } else if (msg.t === "move") {
@@ -316,6 +335,9 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
   }
 
   function teardown() {
+    // A close we asked for is not a lost connection.
+    if (dc) dc.onclose = null;
+    clearCubeAttempt();
     dc?.close();
     pc?.close();
     dc = null;
@@ -579,13 +601,15 @@ export const useRaceStore = create<RaceStoreState>((set, get) => {
     rematch: async () => {
       if (!isHost) return;
       ratingSettled = false;
+      gyroParts.reset();
       const scramble = await getCubeEngineClient().generateScramble();
+      clearCubeAttempt();
       set({
         scramble,
         myReady: false,
         opponentReady: false,
         startAtMs: null,
-        raceState: "lobby",
+        raceState: "running",
         myTimeMs: null,
         opponentTimeMs: null,
         opponentMoves: [],
