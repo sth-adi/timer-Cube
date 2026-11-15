@@ -9,7 +9,7 @@ import { AlgGymTrainer } from "@/components/gym/AlgGymTrainer";
 import { CurriculumSession } from "@/components/gym/CurriculumSession";
 import { CrossDrill } from "./CrossDrill";
 import { BldMemoTrainer } from "./BldMemoTrainer";
-import { RaceHub } from "./RaceHub";
+import Link from "next/link";
 import { DualReplay } from "./DualReplay";
 import { DailyChallengeView } from "./DailyChallengeView";
 import type { PendingTrainerNav } from "@/lib/store/navigationStore";
@@ -50,6 +50,21 @@ interface TrainerHubProps {
   pendingNav?: PendingTrainerNav | null;
   /** Tells page.tsx this request has been acted on, so a later unrelated remount of this component doesn't replay it. */
   onConsumedNav?: () => void;
+}
+
+/** Racing has its own section now: guided scramble, your own inspection, and a live view of the other racer. */
+function RaceLink() {
+  return (
+    <div className="card flex w-full max-w-xl flex-col items-start gap-2 rounded-xl p-5">
+      <p className="flex items-center gap-1.5 text-sm font-semibold">
+        <Swords size={15} className="text-accent" /> Racing has its own page
+      </p>
+      <p className="text-xs text-muted">1v1 and rooms, with a guided scramble, your own inspection, a live 3D view of your opponent, and a full recap after.</p>
+      <Link href="/race" className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg">
+        Open Race
+      </Link>
+    </div>
+  );
 }
 
 export function TrainerHub({ pendingNav, onConsumedNav }: TrainerHubProps) {
@@ -136,7 +151,7 @@ export function TrainerHub({ pendingNav, onConsumedNav }: TrainerHubProps) {
         ) : mode === "bld" ? (
           <BldMemoTrainer />
         ) : mode === "race" ? (
-          <RaceHub />
+          <RaceLink />
         ) : mode === "replay" ? (
           <DualReplay />
         ) : (

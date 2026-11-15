@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Swords, Users } from "lucide-react";
-import { RaceMode } from "./RaceMode";
+import { RaceMode } from "@/components/race/RaceMode";
 import { RoomRace } from "./RoomRace";
 import { cn } from "@/lib/utils/cn";
 
@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils/cn";
 export function RaceHub() {
   const [tab, setTab] = useState<"duel" | "room">("duel");
   return (
-    <div className="flex w-full max-w-xl flex-col items-center gap-3">
-      <div className="grid w-full grid-cols-2 gap-1 rounded-lg bg-bg-panel-2 p-1">
+    <div className="flex w-full max-w-4xl flex-col items-center gap-3">
+      <div className="grid w-full max-w-xl grid-cols-2 gap-1 rounded-lg bg-bg-panel-2 p-1">
         {(
           [
             ["duel", "1v1", Swords],

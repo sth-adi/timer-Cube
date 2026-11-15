@@ -47,6 +47,7 @@ export const OFFLINE_ROUTES = [
   "/myalgs",
   "/pacer",
   "/play",
+  "/race",
   "/portraits",
   "/progress",
   "/quests",
