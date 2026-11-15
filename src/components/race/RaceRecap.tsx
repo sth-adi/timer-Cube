@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Bluetooth, Flag } from "lucide-react";
+import { RaceCaseTable } from "./RaceCaseTable";
 import { SolveAnalysisPanels } from "@/components/analysis/SolveAnalysisPanels";
 import { compareSplits, leadPoints, racerBreakdown, raceStory, type RecapMove, type SplitComparison } from "@/lib/race/raceRecap";
 import type { GyroStreamData } from "@/lib/gyro/solveGyro";
@@ -156,6 +157,7 @@ export function RaceRecap({
               </p>
               <SplitsTable rows={rows} opponentName={opponentName} />
               <LeadGraph rows={rows} />
+              {mine && theirs && <RaceCaseTable mine={mine} theirs={theirs} comparisons={rows} opponentName={opponentName} />}
             </>
           ) : (
             <div className="card flex flex-col gap-1.5 rounded-xl p-4 text-xs text-muted">
