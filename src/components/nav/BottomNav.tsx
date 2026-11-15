@@ -2,7 +2,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { Timer as TimerIcon, BarChart3, Gamepad2, ListOrdered, Repeat, Wand2 } from "lucide-react";
+import { Timer as TimerIcon, BarChart3, Gamepad2, ListOrdered, Repeat, Users, Wand2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 const TABS = [
@@ -14,8 +14,8 @@ const TABS = [
 
 export type TabId = (typeof TABS)[number]["id"] | "solves";
 
-/** Six equal slots: four in-shell tabs, then the Play and Solves routes. The active pill (globals.css) is sized from this. */
-const SLOTS = 6;
+/** Seven equal slots: four in-shell tabs, then the Play, Solves and Friends routes. The active pill (globals.css) is sized from this. */
+const SLOTS = 7;
 
 const ITEM =
   "fx-dock-item flex min-w-0 flex-1 flex-col items-center justify-center gap-[5px] text-[11px] font-medium leading-none transition-colors";
@@ -71,6 +71,10 @@ export function BottomNav({ active, onChange }: { active: TabId; onChange: (t: T
       <Link href="/solves" data-active={false} className={cn(ITEM, "text-muted-2")}>
         <ListOrdered size={21} aria-hidden="true" />
         <Label>Solves</Label>
+      </Link>
+      <Link href="/friends" data-active={false} className={cn(ITEM, "text-muted-2")}>
+        <Users size={21} aria-hidden="true" />
+        <Label>Friends</Label>
       </Link>
     </nav>
   );

@@ -31,6 +31,7 @@ export const OFFLINE_ROUTES = [
   "/eventmix",
   "/experiments",
   "/f2lcases",
+  "/friends",
   "/goal",
   "/golf",
   "/gym",
