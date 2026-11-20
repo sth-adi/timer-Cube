@@ -1209,6 +1209,14 @@ export function SmartCubeTimer() {
           <StatusBanners state={bannersNow} onDismissReconnect={dismissReconnectNotice} />
         )}
 
+        {finished && scramble && !freestyle && flow.phase === "scrambling" && (
+          // The next scramble, pinned to the top of the recap so it's in view the moment the solve ends — no scrolling or Done first.
+          <p className="w-full px-2 text-center font-mono text-sm leading-snug text-foreground" data-testid="recap-next-scramble">
+            <span className="mr-1.5 text-[11px] font-sans font-medium text-muted">Next</span>
+            {scramble}
+          </p>
+        )}
+
         {pendingEvent && (
           <p className="text-xs font-medium text-accent">
             {EVENT_TAGS.find((t) => t.id === pendingEvent)?.label}
