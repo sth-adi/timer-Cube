@@ -1324,7 +1324,7 @@ export function SmartCubeTimer() {
         <div
           key="mimic"
           className={cn(
-            gyroActive ? "relative" : "card h-40 w-full max-w-[13rem] overflow-hidden rounded-lg",
+            gyroActive ? (solveLive ? "relative" : "") : "card h-40 w-full max-w-[13rem] overflow-hidden rounded-lg",
             solveLive ? LIVE_CUBE : cubeSettling ? "cube-settle pointer-events-none absolute" : "pointer-events-none invisible absolute",
           )}
           data-testid={gyroActive ? undefined : "live-mimic"}
