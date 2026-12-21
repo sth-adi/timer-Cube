@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Settings, Timer as TimerIcon, Repeat, Wand2, ChevronDown, ChevronRight, Gamepad2, Users, Swords } from "lucide-react";
+import { Search, Settings, Timer as TimerIcon, Repeat, Wand2, ChevronDown, ChevronRight, Gamepad2, Users, Swords } from "lucide-react";
 import { AppBootstrap } from "@/components/AppBootstrap";
 import { SessionSwitcher } from "@/components/sessions/SessionSwitcher";
 import { SolveList } from "@/components/sessions/SolveList";
@@ -21,6 +21,7 @@ import { TimerView } from "@/components/timer/TimerView";
 import { SmartCubeTimer } from "@/components/timer/SmartCubeTimer";
 import { TrainerHub } from "@/components/trainer/TrainerHub";
 import { AnalyzerView } from "@/components/analysis/AnalyzerView";
+import { OPEN_JUMP_EVENT } from "@/components/chrome/JumpPalette";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import { PBToast } from "@/components/timer/PBToast";
 import { AchievementToast } from "@/components/timer/AchievementToast";
@@ -244,6 +245,16 @@ function HomeInner() {
           <div className="flex items-center gap-2">
             <ConnectionPill />
             <OnlinePresenceBadge />
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_JUMP_EVENT))}
+              aria-label="Jump to a page or tool (Ctrl K)"
+              title="Jump to a page or tool (Ctrl K)"
+              className="tap-target rounded-lg text-muted hover:text-foreground hover:bg-bg-panel-2 transition-colors"
+              data-testid="jump-open"
+            >
+              <Search size={19} />
+            </button>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
