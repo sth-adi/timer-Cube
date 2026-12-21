@@ -45,7 +45,7 @@ const exec = (caseName: string, gaps: number[], recognitionMs = 800): AlgExecuti
   mergedAlg: "R U R' U'",
 });
 
-const xr = (partial: Partial<SolveXray>): SolveXray => ({ flow: null, oracle: null, executions: [], neutrality: null, ...partial });
+const xr = (partial: Partial<SolveXray>): SolveXray => ({ flow: null, oracle: null, executions: [], neutrality: null, regret: null, ...partial });
 
 describe("buildXrayFindings", () => {
   it("prices pair-choice regret against your better quarter, at your own F2L turn speed", () => {

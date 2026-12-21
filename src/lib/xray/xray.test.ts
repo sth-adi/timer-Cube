@@ -274,3 +274,26 @@ describe("Color Neutrality Scout", () => {
     expect(report.bestSecondColor).not.toBeNull();
   });
 });
+
+import { analyzeRegret } from "./regret";
+
+describe("regret", () => {
+  it("is zero extra turns for an optimal cross and solver F2L", () => {
+    const scramble = SCRAMBLES[0];
+    const moves = crossAndF2l(scramble);
+    const r = analyzeRegret({ scramble, moves, timesMs: timed(moves) });
+    expect(r).not.toBeNull();
+    expect(r!.segments[0].extra).toBe(0);
+    expect(r!.marks.length).toBeGreaterThan(0);
+  });
+
+  it("counts a detour in the cross as extra turns", () => {
+    const scramble = SCRAMBLES[1];
+    const cross = solveCrossOptimal(scramble);
+    const moves = ["U", "U'", ...cross];
+    const r = analyzeRegret({ scramble, moves, timesMs: timed(moves) });
+    expect(r).not.toBeNull();
+    expect(r!.segments[0].extra).toBeGreaterThanOrEqual(2);
+    expect(r!.worst?.kind).toBe("cross");
+  });
+});

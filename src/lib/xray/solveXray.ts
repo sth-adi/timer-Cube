@@ -1,6 +1,7 @@
 import { analyzeF2lFlow, type F2lFlowReport } from "./f2lFlow";
 import { runLastSlotOracle, type OracleOptions, type OracleReport } from "./lastSlotOracle";
 import { extractAlgExecutions, type AlgExecution } from "./algMicroscope";
+import { analyzeRegret, type RegretReport } from "./regret";
 import { analyzeNeutralitySolve, type NeutralitySolve } from "./neutrality";
 import type { XraySolveInput } from "./common";
 
@@ -10,6 +11,7 @@ export interface SolveXray {
   oracle: OracleReport | null;
   executions: AlgExecution[];
   neutrality: NeutralitySolve | null;
+  regret: RegretReport | null;
 }
 
 export interface XrayRequest extends XraySolveInput {
@@ -34,5 +36,6 @@ export function xraySolve(req: XrayRequest): SolveXray {
     oracle: req.skipOracle ? null : safe(() => runLastSlotOracle(input, req.oracle), null),
     executions: safe(() => extractAlgExecutions({ ...input, date: req.date }), []),
     neutrality: safe(() => analyzeNeutralitySolve({ ...input, date: req.date }), null),
+    regret: safe(() => analyzeRegret(input), null),
   };
 }

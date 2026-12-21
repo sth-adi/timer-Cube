@@ -18,6 +18,7 @@ import { summarizeFlowHistory } from "@/lib/xray/f2lFlow";
 import { summarizeOracleHistory } from "@/lib/xray/lastSlotOracle";
 import { buildMicroscope } from "@/lib/xray/algMicroscope";
 import { buildNeutralityReport } from "@/lib/xray/neutrality";
+import { RegretStrip } from "@/components/xray/RegretStrip";
 import { F2lFlowChart } from "@/components/xray/F2lFlowChart";
 import { LastSlotOracleCard } from "@/components/xray/LastSlotOracleCard";
 import { AlgMicroscopePanel, SolveAlgMicroscope } from "@/components/xray/AlgMicroscopePanel";
@@ -167,6 +168,11 @@ function XrayPageInner() {
                 </Card>
               ) : (
                 <>
+                  {current.result.regret && (
+                    <Card>
+                      <RegretStrip report={current.result.regret} />
+                    </Card>
+                  )}
                   <Card>
                     {current.result.flow ? (
                       <F2lFlowChart report={current.result.flow} />
