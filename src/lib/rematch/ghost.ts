@@ -16,7 +16,7 @@ import type { Solve } from "@/types";
  * scramble orientation, white top, green front — like a smart-cube solve.
  */
 
-export type GhostSource = "mine" | "shared" | "pasted";
+export type GhostSource = "mine" | "shared" | "pasted" | "predicted";
 
 export interface Ghost {
   source: GhostSource;

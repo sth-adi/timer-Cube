@@ -16,6 +16,8 @@ import { subscribeRawMoves } from "@/lib/store/smartCubeBus";
 import { compareSolves, type Comparison } from "@/lib/rematch/compare";
 import { ghostFromShared, ghostFromSolve, ghostFromText, ghostMilestones, ghostTurnsAt, raceGap, sharedIdFrom, type Ghost } from "@/lib/rematch/ghost";
 import { MILESTONES, milestoneTimes } from "@/lib/pacer/pacer";
+import { getCubeEngineClient } from "@/lib/cube-engine/client";
+import { MIN_MODEL_SOLVES, predictSolve, trainPersonalModel, type PredictMode } from "@/lib/analysis/personalModel";
 import { fetchSharedSolve } from "@/lib/social/shareSolve";
 import { LiveCubeMimic } from "@/components/timer/LiveCubeMimic";
 import { formatTime } from "@/lib/utils/time";
@@ -164,7 +166,9 @@ function GhostPicker({ onPick }: { onPick: (g: Ghost) => void }) {
         .slice(0, 40),
     [allSolves],
   );
-  const [source, setSource] = useState<"mine" | "shared" | "pasted">("mine");
+  const [source, setSource] = useState<"mine" | "shared" | "pasted" | "predicted">("mine");
+  const model = useMemo(() => trainPersonalModel(allSolves), [allSolves]);
+  const [building, setBuilding] = useState<PredictMode | null>(null);
   const [link, setLink] = useState("");
   const [text, setText] = useState("");
   const [time, setTime] = useState("");
@@ -183,6 +187,21 @@ function GhostPicker({ onPick }: { onPick: (g: Ghost) => void }) {
     if ("error" in g) setError(g.error);
     else onPick(g);
   };
+  const racePredicted = async (mode: PredictMode) => {
+    if (!model) return;
+    setBuilding(mode);
+    setError(null);
+    try {
+      const client = getCubeEngineClient();
+      const scramble = await client.generateScramble();
+      const predicted = predictSolve(model, scramble, await client.solveCFOP(scramble), mode);
+      if (predicted) onPick(predicted.ghost);
+      else setError("Couldn't build a solve for that scramble, try again.");
+    } catch {
+      setError("Couldn't build a solve, try again.");
+    }
+    setBuilding(null);
+  };
   const loadPasted = () => {
     const g = ghostFromText(text, Number(time));
     if ("error" in g) setError(g.error);
@@ -191,10 +210,11 @@ function GhostPicker({ onPick }: { onPick: (g: Ghost) => void }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-bg-panel-2 p-1 text-[11px]">
+      <div className="grid grid-cols-4 gap-1 rounded-lg bg-bg-panel-2 p-1 text-[11px]">
         {(
           [
             ["mine", "My solves"],
+            ["predicted", "Predicted me"],
             ["shared", "Friend's link"],
             ["pasted", "Paste a recon"],
           ] as const
@@ -234,6 +254,39 @@ function GhostPicker({ onPick }: { onPick: (g: Ghost) => void }) {
                 <Swords size={14} className="text-muted-2" />
               </button>
             ))}
+          </div>
+        ))}
+      {source === "predicted" &&
+        (!model ? (
+          <EmptyState title="Not enough solves to learn from yet">
+            <p>Predicted you needs at least {MIN_MODEL_SOLVES} smart-cube solves with recorded turns, then it learns how long you pause and how fast you turn through each part of a solve.</p>
+          </EmptyState>
+        ) : (
+          <div className="card flex flex-col gap-3 rounded-xl p-3">
+            <p className="text-xs text-muted">
+              A fresh scramble, solved the way the solver would, turned at the rhythm of your own pauses and speed in each stage. It learned from your latest {model.solves} smart-cube solves.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["typical", "Typical day", "Your median pace"],
+                  ["good", "Good day", "Your faster quarter"],
+                ] as const
+              ).map(([mode, title, sub]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  disabled={building !== null}
+                  onClick={() => void racePredicted(mode)}
+                  className="flex flex-col items-start gap-0.5 rounded-lg bg-bg-panel-2 px-3 py-2.5 text-left hover:bg-bg-panel disabled:opacity-60"
+                >
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                    {building === mode ? <Loader2 size={13} className="animate-spin" /> : <Swords size={13} className="text-accent" />} {title}
+                  </span>
+                  <span className="text-[11px] text-muted-2">{sub}</span>
+                </button>
+              ))}
+            </div>
           </div>
         ))}
       {source === "shared" && (
