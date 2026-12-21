@@ -62,7 +62,7 @@ export function RivalCompare() {
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="Their username"
+          aria-label="Their username" placeholder="Their username"
           className="min-h-10 min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-2.5 py-2 text-[16px] outline-none focus:ring-1 focus:ring-accent sm:text-xs"
         />
         <button

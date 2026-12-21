@@ -296,7 +296,7 @@ function GhostPicker({ onPick }: { onPick: (g: Ghost) => void }) {
             <input
               value={link}
               onChange={(e) => setLink(e.target.value)}
-              placeholder="https://…/solve/…"
+              aria-label="Shared solve link" placeholder="https://…/solve/…"
               className="min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-2"
             />
             <button type="button" onClick={() => void loadShared()} disabled={loading || !link.trim()} className="flex items-center gap-1 rounded-lg bg-accent px-3 text-xs font-semibold text-accent-fg disabled:opacity-40">
@@ -315,7 +315,7 @@ function GhostPicker({ onPick }: { onPick: (g: Ghost) => void }) {
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={5}
-            placeholder={"R' U' F D2 L2 F R2 U2 …\nz2 // inspection\nD' R' D …"}
+            aria-label="Scramble and solution" placeholder={"R' U' F D2 L2 F R2 U2 …\nz2 // inspection\nD' R' D …"}
             className="w-full resize-none rounded-lg bg-bg-panel-2 p-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-2"
           />
           <div className="flex gap-2">
@@ -323,7 +323,7 @@ function GhostPicker({ onPick }: { onPick: (g: Ghost) => void }) {
               value={time}
               onChange={(e) => setTime(e.target.value)}
               inputMode="decimal"
-              placeholder="Time, e.g. 9.42"
+              aria-label="Solve time in seconds" placeholder="Time, e.g. 9.42"
               className="min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-2"
             />
             <button type="button" onClick={loadPasted} disabled={!text.trim() || !time.trim()} className="rounded-lg bg-accent px-3 text-xs font-semibold text-accent-fg disabled:opacity-40">

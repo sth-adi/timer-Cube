@@ -327,6 +327,7 @@ export default function LabPage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search tools"
               placeholder={`Search ${TOOLS.length} tools`}
               className="w-full rounded-lg border border-border bg-bg-panel-2 py-2 pl-9 pr-9 text-xs text-foreground outline-none placeholder:text-muted-2 focus:border-accent"
             />

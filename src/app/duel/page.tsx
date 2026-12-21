@@ -153,7 +153,7 @@ export default function DuelPage() {
             <input
               value={name}
               onChange={(e) => setName(e.target.value.slice(0, 24))}
-              placeholder="Your name"
+              aria-label="Your name" placeholder="Your name"
               className="min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-2"
             />
             <button type="button" onClick={() => void share()} className="hit-y flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg">
@@ -180,7 +180,7 @@ export default function DuelPage() {
             <input
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
-              placeholder="Paste their duel link"
+              aria-label="Paste their duel link" placeholder="Paste their duel link"
               className="rounded-lg bg-bg-panel-2 px-3 py-2 text-[12px] text-foreground outline-none placeholder:text-muted-2"
             />
             {pasted.trim() && !fromPaste && <p className="text-[11px] text-danger">That isn&apos;t a duel link.</p>}

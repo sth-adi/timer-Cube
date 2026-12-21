@@ -97,7 +97,7 @@ export default function PacerPage() {
                 <div className="flex flex-wrap gap-1.5 [@media(pointer:coarse)]:gap-y-3">
                   {[
                     ["Recent average", round(avgMs)],
-                    ["10% faster", round(avgMs * 0.9)],
+                    ["Average minus 10%", round(avgMs * 0.9)],
                     ["Recent best", round(bestMs)],
                   ].map(([label, ms]) => (
                     <button

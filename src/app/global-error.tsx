@@ -9,7 +9,7 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <head>
-        <title>Something went wrong</title>
+        <title>The app hit an error</title>
         <script dangerouslySetInnerHTML={{ __html: PAINT_SETTINGS_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">

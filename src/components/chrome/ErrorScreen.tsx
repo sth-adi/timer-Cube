@@ -32,9 +32,9 @@ export function ErrorScreen({ error, onRetry }: { error: Error & { digest?: stri
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 pb-[calc(2.5rem+var(--safe-bottom))] pt-10 text-center" data-testid="error-screen">
       <AlertTriangle size={32} className="text-danger" aria-hidden />
-      <h1 className="text-xl font-semibold text-foreground">Something went wrong</h1>
+      <h1 className="text-xl font-semibold text-foreground">This screen hit an error</h1>
       <p className="max-w-sm text-sm leading-snug text-muted">
-        Your solves are safe on this device, they&apos;re stored locally and this error doesn&apos;t touch them.
+        Your solves are safe on this device, they&apos;re stored locally and this error doesn&apos;t touch them. Try again, or go back to the timer.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button type="button" onClick={onRetry} className="chrome-btn chrome-btn--lg chrome-btn--primary">

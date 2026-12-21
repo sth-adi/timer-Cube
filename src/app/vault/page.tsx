@@ -147,7 +147,7 @@ function LockView() {
           }}
           rows={4}
           maxLength={4000}
-          placeholder="Meet me at the comp. Bring the GAN."
+          aria-label="Secret message" placeholder="Meet me at the comp. Bring the GAN."
           className="w-full resize-none rounded-xl border border-white/10 bg-black/30 p-3 text-sm text-white outline-none placeholder:text-white/25 focus:border-[var(--play-accent)]"
         />
         <input
@@ -157,7 +157,7 @@ function LockView() {
             setLink(null);
           }}
           maxLength={140}
-          placeholder="Public hint (optional), e.g. “the scramble from our first race”"
+          aria-label="Public hint (optional)" placeholder="Public hint (optional), e.g. “the scramble from our first race”"
           className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-[12px] text-white outline-none placeholder:text-white/25 focus:border-[var(--play-accent)]"
         />
       </section>
@@ -291,7 +291,7 @@ function UnlockView({ sealed }: { sealed: Sealed }) {
             value={recipe}
             onChange={(e) => setRecipe(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && applyRecipe()}
-            placeholder={connected ? "…or type the scramble to check it" : "…or type the scramble you were given"}
+            aria-label="Scramble" placeholder={connected ? "…or type the scramble to check it" : "…or type the scramble you were given"}
             className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] text-white outline-none placeholder:font-sans placeholder:text-white/25 focus:border-[var(--play-accent)]"
           />
           <button type="button" onClick={applyRecipe} disabled={!recipe.trim()} className="play-btn px-4 text-[12px]">

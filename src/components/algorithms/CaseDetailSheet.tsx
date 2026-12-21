@@ -68,7 +68,7 @@ export function CaseDetailSheet({ algCase, onClose }: { algCase: AlgCase; onClos
   const onPlayPause = () => handleRef.current?.togglePlay();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -79,7 +79,6 @@ export function CaseDetailSheet({ algCase, onClose }: { algCase: AlgCase; onClos
           "glass-panel w-full rounded-t-2xl outline-none p-5 pb-[calc(1.25rem+var(--safe-bottom))] animate-sheet-in max-h-[88vh] overflow-y-auto",
           "sm:max-w-sm sm:rounded-2xl sm:pb-5 sm:animate-fade-in-up",
         )}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border-strong sm:hidden" />
         <div className="mb-3 flex items-center justify-between">

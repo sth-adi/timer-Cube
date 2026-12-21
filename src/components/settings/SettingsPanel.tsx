@@ -130,8 +130,8 @@ export function SettingsPanel({ onClose, closing = false }: { onClose: () => voi
   };
 
   return (
-    <div className="mo-overlay fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" data-mo={motion} onClick={onClose}>
-      <div aria-hidden="true" className="mo-backdrop absolute inset-0 bg-black/50" data-mo={motion} />
+    <div className="mo-overlay fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" data-mo={motion}>
+      <div aria-hidden="true" className="mo-backdrop absolute inset-0 bg-black/50" data-mo={motion} onPointerDown={onClose} />
       <div
         ref={dialogRef}
         role="dialog"
@@ -143,7 +143,6 @@ export function SettingsPanel({ onClose, closing = false }: { onClose: () => voi
           "sm:max-w-sm sm:rounded-2xl sm:pb-5",
         )}
         data-mo={motion}
-        onClick={(e) => e.stopPropagation()}
       >
         <div {...handleDrag} className="-mx-5 -mt-5 mb-0 flex touch-none justify-center pt-5 pb-3 sm:hidden">
           <span className="h-1 w-9 rounded-full bg-border-strong" />

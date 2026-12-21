@@ -73,7 +73,7 @@ export function AnalyzerView() {
           <input
             value={scramble}
             onChange={(e) => setScramble(e.target.value)}
-            placeholder="R U R' U' F2 L…"
+            aria-label="Scramble" placeholder="R U R' U' F2 L…"
             className="min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-2.5 py-2 font-mono text-xs outline-none focus:ring-1 focus:ring-accent"
           />
           <button
@@ -94,7 +94,7 @@ export function AnalyzerView() {
           value={reconstruction}
           onChange={(e) => setReconstruction(e.target.value)}
           rows={4}
-          placeholder="y' D R' D2 F R2 U' R U R' …"
+          aria-label="Your solution" placeholder="y' D R' D2 F R2 U' R U R' …"
           className="mb-1 w-full resize-y rounded-lg bg-bg-panel-2 px-2.5 py-2 font-mono text-xs leading-relaxed outline-none focus:ring-1 focus:ring-accent"
         />
         <p className="mb-3 text-[11px] leading-relaxed text-muted-2">
@@ -112,7 +112,7 @@ export function AnalyzerView() {
               value={timeText}
               onChange={(e) => setTimeText(e.target.value)}
               onBlur={(e) => commitTime(e.target.value)}
-              placeholder="14.82"
+              aria-label="Solve time in seconds" placeholder="14.82"
               inputMode="decimal"
               className="w-24 rounded-lg bg-bg-panel-2 px-2.5 py-2 font-mono text-xs outline-none focus:ring-1 focus:ring-accent"
             />

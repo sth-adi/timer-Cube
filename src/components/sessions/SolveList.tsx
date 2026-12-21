@@ -38,7 +38,6 @@ function SolveSheet({ label, onClose, children }: { label: string; onClose: () =
       aria-modal="true"
       aria-label={label}
       tabIndex={-1}
-      onClick={(e) => e.stopPropagation()}
       className="max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-bg-elevated p-4 pb-[calc(1rem+var(--safe-bottom))] shadow-[var(--shadow-md)] outline-none animate-sheet-in sm:max-w-sm sm:rounded-xl sm:pb-4 sm:animate-fade-in-up"
     >
       {children}
@@ -133,7 +132,7 @@ const SolveRow = memo(function SolveRow({
           animated ancestor would trap a fixed overlay. A bottom sheet on phones, a centred card from sm up. */}
       {open &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={closeSheet}>
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && closeSheet()}>
             <SolveSheet label={`Solve ${index}`} onClose={closeSheet}>
               <div className="mb-1.5 flex items-center justify-between">
                 <p className="tabular-timer text-lg font-semibold text-foreground">
@@ -237,7 +236,7 @@ const SolveRow = memo(function SolveRow({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                   }}
-                  placeholder="Add a note"
+                  aria-label="Add a note" placeholder="Add a note"
                   className="min-h-10 min-w-0 flex-1 rounded-md bg-bg-panel-2 border border-border px-2 py-1 text-[16px] text-foreground placeholder:text-muted-2 focus:outline-none focus:border-accent sm:min-h-0 sm:text-xs"
                 />
                 <button

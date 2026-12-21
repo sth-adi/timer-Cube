@@ -113,7 +113,7 @@ export function CrossDrill() {
               if (last) onNext();
               else if (!grading && !loading && scramble && attempt.trim()) void submit();
             }}
-            placeholder="D R' F D2 …"
+            aria-label="Your cross" placeholder="D R' F D2 …"
             className="min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-2.5 py-2 font-mono text-sm outline-none focus:ring-1 focus:ring-accent"
           />
           {last ? (

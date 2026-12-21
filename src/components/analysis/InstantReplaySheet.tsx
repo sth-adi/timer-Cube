@@ -116,7 +116,7 @@ export function InstantReplaySheet({ scramble, reconstruction, timeMs, penalty =
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -130,7 +130,6 @@ export function InstantReplaySheet({ scramble, reconstruction, timeMs, penalty =
           // A phone on its side is short: the card and the controls sit side by side there too.
           "[@media(orientation:landscape)_and_(max-height:32rem)]:max-w-3xl",
         )}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-border-strong sm:hidden" />
         <div className="mb-2 flex items-center justify-between">

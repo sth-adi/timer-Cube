@@ -122,7 +122,7 @@ export function DeviceSyncPanel() {
                   value={pasteValue}
                   onChange={(e) => setPasteValue(e.target.value)}
                   rows={3}
-                  placeholder="The other device's code…"
+                  aria-label="The other device's code…" placeholder="The other device's code…"
                   className="w-full resize-none rounded-lg bg-bg-panel-2 p-2 font-mono text-[11px] leading-relaxed outline-none focus:ring-1 focus:ring-accent"
                 />
                 <button
@@ -148,7 +148,7 @@ export function DeviceSyncPanel() {
                 value={pasteValue}
                 onChange={(e) => setPasteValue(e.target.value)}
                 rows={3}
-                placeholder="Its host code…"
+                aria-label="Its host code…" placeholder="Its host code…"
                 className="w-full resize-none rounded-lg bg-bg-panel-2 p-2 font-mono text-[11px] leading-relaxed outline-none focus:ring-1 focus:ring-accent"
               />
               <button

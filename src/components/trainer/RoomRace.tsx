@@ -99,7 +99,7 @@ function Lobby() {
         <input
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="Room code"
+          aria-label="Room code" placeholder="Room code"
           maxLength={5}
           className="min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-3 py-2 font-mono text-sm text-foreground outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-2"
         />

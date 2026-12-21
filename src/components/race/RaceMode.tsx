@@ -280,7 +280,7 @@ export function RaceMode() {
                     value={pasteValue}
                     onChange={(e) => setPasteValue(e.target.value)}
                     rows={3}
-                    placeholder="Their answer code…"
+                    aria-label="Their answer code…" placeholder="Their answer code…"
                     className="w-full resize-none rounded-lg bg-bg-panel-2 p-2 font-mono text-[10px] leading-relaxed outline-none focus:ring-1 focus:ring-accent"
                   />
                   <button
@@ -307,7 +307,7 @@ export function RaceMode() {
                 autoCapitalize="characters"
                 value={joinCodeInput}
                 onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
-                placeholder="ABCDE"
+                aria-label="Their room code" placeholder="ABCDE"
                 className="flex-1 rounded-lg bg-bg-panel-2 px-3 py-2 text-center font-mono text-lg font-bold tracking-[0.3em] text-foreground outline-none focus:ring-1 focus:ring-accent"
               />
               <button
@@ -334,7 +334,7 @@ export function RaceMode() {
                   value={pasteValue}
                   onChange={(e) => setPasteValue(e.target.value)}
                   rows={3}
-                  placeholder="Their host code…"
+                  aria-label="Their host code…" placeholder="Their host code…"
                   className="w-full resize-none rounded-lg bg-bg-panel-2 p-2 font-mono text-[10px] leading-relaxed outline-none focus:ring-1 focus:ring-accent"
                 />
                 <button

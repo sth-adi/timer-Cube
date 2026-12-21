@@ -123,12 +123,13 @@ export function HintPanel() {
               <p className="text-muted-2 text-xs">
                 Optimal cross &middot; {crossHint.length} move{crossHint.length === 1 ? "" : "s"}
               </p>
-              <p
-                className="cursor-pointer hover:text-accent transition-colors"
+              <button
+                type="button"
+                className="block text-left hover:text-accent transition-colors"
                 onClick={() => setPreviewKind("cross")}
               >
                 <MoveList moves={crossHint} />
-              </p>
+              </button>
             </div>
           )}
 
@@ -145,12 +146,13 @@ export function HintPanel() {
               </div>
               <div>
                 <p className="text-accent text-xs font-semibold mb-1">CROSS ({cfopHint.cross.length}, optimal)</p>
-                <p
-                  className="cursor-pointer hover:text-accent transition-colors"
+                <button
+                  type="button"
+                  className="block text-left hover:text-accent transition-colors"
                   onClick={() => setPreviewKind("cfop-cross")}
                 >
                   <MoveList moves={cfopHint.cross} />
-                </p>
+                </button>
               </div>
               <div>
                 <p className="text-accent text-xs font-semibold mb-1">F2L</p>

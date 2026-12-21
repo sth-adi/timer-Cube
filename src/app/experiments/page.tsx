@@ -185,7 +185,7 @@ export default function ExperimentsPage() {
         </button>
       ) : (
         <div className="flex flex-col gap-2.5 border-t border-border pt-5">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="What changed? e.g. New cube: Tornado V3" className="rounded-lg bg-bg-panel-2 px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-2" />
+          <input value={name} onChange={(e) => setName(e.target.value)} aria-label="What changed" placeholder="What changed? e.g. New cube: Tornado V3" className="rounded-lg bg-bg-panel-2 px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-2" />
           <div className="flex flex-wrap gap-1.5">
             {KINDS.map((k) => (
               <button key={k.id} type="button" onClick={() => setKind(k.id)} className={cn("rounded-md px-2.5 py-1 text-[11px] font-medium", kind === k.id ? "bg-accent text-accent-fg" : "bg-bg-panel-2 text-muted")}>
@@ -197,7 +197,7 @@ export default function ExperimentsPage() {
             When
             <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="rounded-lg bg-bg-panel-2 px-2 py-1.5 text-xs text-foreground outline-none" />
           </label>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Notes (optional)" className="rounded-lg bg-bg-panel-2 px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-2" />
+          <input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Notes (optional)" placeholder="Notes (optional)" className="rounded-lg bg-bg-panel-2 px-3 py-2 text-xs text-foreground outline-none placeholder:text-muted-2" />
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setOpen(false)} className="rounded-md bg-bg-panel-2 px-3 py-1.5 text-xs text-muted">
               Cancel

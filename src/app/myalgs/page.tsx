@@ -48,7 +48,7 @@ function CaseRow({ c }: { c: AlgCase }) {
             setBad(false);
           }}
           onKeyDown={(e) => e.key === "Enter" && typed.trim() && applyAlg(typed)}
-          placeholder="Or type the algorithm you use"
+          aria-label="Algorithm you use" placeholder="Or type the algorithm you use"
           className={cn("min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-2.5 py-1.5 font-mono text-[11px] text-foreground outline-none placeholder:font-sans placeholder:text-muted-2", bad && "ring-1 ring-danger")}
         />
         <button type="button" onClick={() => applyAlg(typed)} disabled={!typed.trim()} className="rounded-lg bg-bg-panel-2 px-2.5 text-[11px] font-semibold text-foreground disabled:opacity-40">

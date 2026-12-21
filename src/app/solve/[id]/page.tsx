@@ -21,7 +21,7 @@ const FAILURE_COPY: Record<SharedSolveFailure, { title: string; body: string }> 
   "not-found": { title: "This link doesn't match a solve", body: "It may have been mistyped, or the solve was removed." },
   offline: { title: "You're offline", body: "Connect to the internet and try again." },
   timeout: { title: "Couldn't reach the server", body: "The request took too long. Check your connection and try again." },
-  error: { title: "Couldn't reach the server", body: "Something went wrong loading this solve. Try again in a moment." },
+  error: { title: "Couldn't reach the server", body: "The server returned an error while loading this solve. Try again in a moment." },
 };
 
 /** Every iOS browser, and desktop Safari — the WebKit engines with the stale-scroll-extent bug the nudge below works around. */

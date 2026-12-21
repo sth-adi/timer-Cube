@@ -171,7 +171,7 @@ export function WhatIf() {
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && addTyped()}
-            placeholder="or type: R U R' U'"
+            aria-label="Type moves" placeholder="or type: R U R' U'"
             className={cn(
               "min-w-0 flex-1 rounded-lg bg-bg-panel-2 px-3 py-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-2",
               !typedOk && "ring-1 ring-danger",

@@ -71,13 +71,12 @@ export function SolveRecapSheet({ solve, onClose, onMore }: { solve: Solve; onCl
 
   // Portalled to the body: a transformed ancestor (an animated popover) would otherwise trap a fixed overlay inside it.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className={cn(
           "glass-panel flex max-h-[92vh] supports-[height:1dvh]:max-h-[92dvh] w-full flex-col gap-3 overflow-y-auto rounded-t-2xl outline-none p-4 pb-[calc(1rem+var(--safe-bottom))] animate-sheet-in",
           "sm:max-w-md sm:rounded-xl sm:animate-fade-in-up",
         )}
-        onClick={(e) => e.stopPropagation()}
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
@@ -124,7 +123,7 @@ export function SolveRecapSheet({ solve, onClose, onMore }: { solve: Solve; onCl
         )}
       </div>
       {replay && solve.reconstruction && (
-        <div onClick={(e) => e.stopPropagation()}>
+        <div>
           <InstantReplaySheet scramble={solve.scramble} reconstruction={solve.reconstruction} timeMs={solve.timeMs} penalty={solve.penalty} moveTimestamps={solve.moveTimestamps} moveHalfTimestamps={solve.moveHalfTimestamps} gyroStream={fullForReplay.solve?.gyroStream} solveId={solve.id} date={solve.date} event={solve.event} onClose={() => setReplay(false)} />
         </div>
       )}
