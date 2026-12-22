@@ -124,7 +124,7 @@ export function SessionCompareSheet({ onClose }: { onClose: () => void }) {
   const sameEvent = sessions.find((s) => s.id === leftId)?.event === sessions.find((s) => s.id === rightId)?.event;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={dialogRef}
         role="dialog"

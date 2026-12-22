@@ -131,7 +131,7 @@ export function SettingsPanel({ onClose, closing = false }: { onClose: () => voi
 
   return (
     <div className="mo-overlay fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" data-mo={motion}>
-      <div aria-hidden="true" className="mo-backdrop absolute inset-0 bg-black/50" data-mo={motion} onPointerDown={onClose} />
+      <div aria-hidden="true" className="mo-backdrop absolute inset-0 bg-black/50" data-mo={motion} onClick={onClose} />
       <div
         ref={dialogRef}
         role="dialog"

@@ -132,7 +132,7 @@ const SolveRow = memo(function SolveRow({
           animated ancestor would trap a fixed overlay. A bottom sheet on phones, a centred card from sm up. */}
       {open &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onPointerDown={(e) => e.target === e.currentTarget && closeSheet()}>
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={(e) => e.target === e.currentTarget && closeSheet()}>
             <SolveSheet label={`Solve ${index}`} onClose={closeSheet}>
               <div className="mb-1.5 flex items-center justify-between">
                 <p className="tabular-timer text-lg font-semibold text-foreground">
