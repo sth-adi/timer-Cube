@@ -19,36 +19,27 @@ const q = (tokens: string[], gapMs: number | null): QueuedTurn[] => tokens.map((
 const after = (tokens: string[]) => tokens.reduce(applyTurn, SOLVED);
 
 describe("turnDurationMs", () => {
-  it("follows the real gap since the previous move, clamped", () => {
+  it("lasts as long as the real gap, within the limits", () => {
     expect(turnDurationMs(150, 0)).toBe(150);
     expect(turnDurationMs(95, 0)).toBe(95);
     expect(turnDurationMs(20, 0)).toBe(MIN_TURN_MS);
-    expect(turnDurationMs(0, 0)).toBe(MIN_TURN_MS);
     expect(turnDurationMs(5000, 0)).toBe(MAX_TURN_MS);
-  });
-
-  it("a fast alg turns faster than a slow one", () => {
-    expect(turnDurationMs(80, 0)).toBeLessThan(turnDurationMs(180, 0));
-  });
-
-  it("uses a calm default with no earlier move to measure against", () => {
     expect(turnDurationMs(null, 0)).toBe(FIRST_TURN_MS);
     expect(turnDurationMs(Number.NaN, 0)).toBe(FIRST_TURN_MS);
   });
-
-  it("shortens as turns pile up, down to a floor", () => {
-    const d = [0, 1, 2, 3, 8].map((w) => turnDurationMs(150, w));
-    expect(d).toEqual([150, 113, 75, RUSH_TURN_MS, RUSH_TURN_MS]);
-    for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThanOrEqual(d[i - 1]);
+  it("hardly speeds up for one waiting turn, and never past double speed", () => {
+    expect(turnDurationMs(150, 100)).toBeGreaterThan(130);
+    expect(turnDurationMs(150, 300)).toBeLessThan(turnDurationMs(150, 100));
+    expect(turnDurationMs(150, 9999)).toBe(75);
+    expect(turnDurationMs(20, 9999)).toBe(RUSH_TURN_MS);
   });
-
-  it("never goes under the floor, nor over the ceiling, whatever the input", () => {
-    for (const gap of [null, -10, 0, 40, 100, 220, 1e6]) {
-      for (const waiting of [0, 1, 2, 5, 50]) {
-        const ms = turnDurationMs(gap, waiting);
-        expect(ms).toBeGreaterThanOrEqual(RUSH_TURN_MS);
-        expect(ms).toBeLessThanOrEqual(MAX_TURN_MS);
-      }
+  it("keeps up with fifteen turns a second", () => {
+    let clock: TurnClock = { shown: SOLVED, active: null, queue: [] };
+    const seq = ["R", "U", "R'", "U'"];
+    for (let i = 0; i < 200; i++) {
+      clock = stepTurns(clock, i * 67);
+      clock = enqueueTurn(clock, { turn: parseMove(seq[i % 4])!, gapMs: 67 }, i * 67);
+      expect(clock.queue.length).toBeLessThan(6);
     }
   });
 });
@@ -82,7 +73,7 @@ describe("stepTurns", () => {
 
   it("starts the next turn where the last one ended, so a steady stream does not drift", () => {
     const first = stepTurns({ shown: SOLVED, active: null, queue: q(["R", "U"], 100) }, 0);
-    expect(first.active?.dur).toBe(turnDurationMs(100, 1));
+    expect(first.active?.dur).toBe(turnDurationMs(100, 100));
     const second = stepTurns(first, first.active!.dur + 7);
     expect(turnToken(second.active!.turn)).toBe("U");
     expect(second.active!.start).toBe(first.active!.dur);

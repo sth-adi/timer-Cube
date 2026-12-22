@@ -135,7 +135,7 @@ export function LiveCubeMimic({
   const tickFace = lastFace !== null && tickPositionClass(lastFace) !== null ? lastFace : null;
 
   // The facelets to draw: what the alg works out to (the cube's own report only if that alg can't be parsed).
-  const turnView = useTurnAnimation(expected ?? liveFacelets, { jiggle: true });
+  const turnView = useTurnAnimation(expected ?? liveFacelets, { jiggle: true, live: ownSolveLive && !idle && !remote });
   // The cube is drawn in px, so it takes its size from the box it is given (the stage is 1.9 cubes across).
   const look = useCubeLook();
   const boxRef = useRef<HTMLDivElement>(null);

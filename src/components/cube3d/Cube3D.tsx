@@ -66,6 +66,9 @@ export interface Cube3DProps {
 /** The twin's camera, for the CSS fallback. */
 const fallbackCamera = (yaw: number) => `rotateX(-24deg) rotateY(${-yaw}deg)`;
 const DEFAULT_YAW = 32;
+const SOLVED = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
+/** How long the light takes to cross a cube that has just been solved. */
+const SWEEP_MS = 850;
 
 function motionAllowed(): boolean {
   try {
@@ -77,9 +80,9 @@ function motionAllowed(): boolean {
 }
 
 /**
- * A glossy, studio-lit 3D cube (three.js, lazy-loaded): black plastic cubies, matte rounded stickers, a soft
- * contact shadow on a transparent canvas, a little motion blur on fast turns. Renders only when its props
- * change. Falls back to the CSS TurnCube when WebGL is unavailable, fails to start or its context is lost.
+ * The app's 3D cube (three.js, lazy-loaded): glossy stickers on black plastic in a photo studio, on a transparent canvas, with
+ * real motion blur on fast turns (see lib/cube3d/scene). Draws when its props change, plus a few frames after to refine a
+ * still picture. Falls back to the CSS TurnCube when WebGL is unavailable, fails to start or its context is lost.
  */
 export const Cube3D = memo(
   forwardRef<Cube3DHandle, Cube3DProps>(function Cube3D(
@@ -97,6 +100,9 @@ export const Cube3D = memo(
     const [gen, setGen] = useState(0);
     const releasedRef = useRef(false);
     const rafRef = useRef(0);
+    // the frame waiting to be drawn is a new picture, not one more pass over the last
+    const freshRef = useRef(false);
+    const sweepRef = useRef<{ from: number } | null>(null);
     const latest = useRef({ facelets, turning, orientation, stickerFills, jiggle, faceLetters, look, opacity, nextMove, highlight });
     const poseRef = useRef<Quat | null>(null);
     const yawRef = useRef(cameraYaw);
@@ -107,15 +113,18 @@ export const Cube3D = memo(
     // Draw whatever the latest props are, at most once per animation frame.
     const schedule = useRef<() => void>(() => {});
     useEffect(() => {
-      schedule.current = () => {
-        if (rafRef.current) return;
-        rafRef.current = requestAnimationFrame(() => {
-          rafRef.current = 0;
-          const scene = sceneRef.current;
-          if (!scene || !visibleRef.current) return;
-          try {
+      const draw = () => {
+        rafRef.current = 0;
+        const scene = sceneRef.current;
+        if (!scene || !visibleRef.current) return;
+        try {
+          if (!freshRef.current) scene.refine();
+          else {
+            freshRef.current = false;
             const s = latest.current;
             const motion = motionAllowed();
+            const at = sweepRef.current && motion ? (performance.now() - sweepRef.current.from) / SWEEP_MS : 1;
+            if (at >= 1) sweepRef.current = null;
             scene.render({
               facelets: s.facelets,
               turning: s.turning,
@@ -128,11 +137,19 @@ export const Cube3D = memo(
               opacity: s.opacity,
               nextMove: s.nextMove,
               highlight: s.highlight,
+              sweep: at < 1 ? { at } : null,
             });
-          } catch {
-            setMode("fallback");
+            if (sweepRef.current) freshRef.current = true;
           }
-        });
+          // a still cube keeps getting finer for a few frames, then nothing runs
+          if (freshRef.current || scene.unfinished) rafRef.current = requestAnimationFrame(draw);
+        } catch {
+          setMode("fallback");
+        }
+      };
+      schedule.current = () => {
+        freshRef.current = true;
+        if (!rafRef.current) rafRef.current = requestAnimationFrame(draw);
       };
     });
 
@@ -157,6 +174,8 @@ export const Cube3D = memo(
     }, [mode]);
 
     useEffect(() => {
+      // the last turn landing sends a band of light across the cube
+      if (jiggle && !turning && facelets === SOLVED && latest.current.facelets !== SOLVED) sweepRef.current = { from: performance.now() };
       latest.current = { facelets, turning, orientation, stickerFills, jiggle, faceLetters, look, opacity, nextMove, highlight };
       schedule.current();
     }, [facelets, turning, orientation, stickerFills, jiggle, faceLetters, look, opacity, nextMove, highlight]);

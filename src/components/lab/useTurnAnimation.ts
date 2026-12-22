@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { applyMove, inferMove, isFaceMove, moveToken, pairOf, type MoveSpec } from "@/lib/cube-engine/stickerTurns";
+import { applyMove, inferMove, isFaceMove, moveToken, pairOf, parseMove, type MoveSpec } from "@/lib/cube-engine/stickerTurns";
 import { SLICE_PAIR_WINDOW_MS } from "@/lib/smartcube/slicePair";
+import { subscribeRawMoves } from "@/lib/store/smartCubeBus";
 import type { TurnState } from "./TurnCube";
 import { REST_JIGGLE, WOBBLE_MS, rattleAt, turnKick, wobbleAt, type CubeJiggle, type JiggleEvent } from "@/lib/cube3d/jiggle";
 import { motionIsOff } from "@/components/motion/motionOff";
@@ -15,25 +16,30 @@ export interface TurnView {
   jiggle?: CubeJiggle | null;
 }
 
-/** The quickest and slowest a turn is drawn when nothing is waiting behind it. */
-export const MIN_TURN_MS = 70;
-export const MAX_TURN_MS = 220;
+/** The quickest and slowest a turn is drawn when it isn't catching up. */
+export const MIN_TURN_MS = 85;
+export const MAX_TURN_MS = 200;
 /** A turn with no earlier move to measure against (the first of a run). */
 export const FIRST_TURN_MS = 150;
-/** The floor when turns are piling up: faster than a calm turn can be, but still a visible swing. */
-export const RUSH_TURN_MS = 40;
+/** However far behind the picture is, a turn is never drawn quicker than this: below it a layer jumps instead of swinging. */
+export const RUSH_TURN_MS = 45;
+/** How far behind (ms of turns still waiting) the picture has to be to run at double speed; in between it speeds up in proportion. */
+const CATCH_UP_MS = 900;
 
 /**
- * How long one turn takes to draw. It follows the real time since the previous move (`gapMs`, clamped to
- * MIN..MAX), so a fast alg looks fast and a slow, deliberate turn looks slow; the turn is drawn about as long
- * as the one before it was given, so each ends as the next begins. When more turns are `waiting` behind this
- * one it shortens further (down to RUSH_TURN_MS), so a burst of moves is caught up on rather than lagging
- * behind the real cube. `null` for no earlier move.
+ * How long one turn takes to draw: the real time since the previous move (`gapMs`, on the cube's own clock, clamped to
+ * MIN..MAX), so a fast alg looks as fast as it was and a deliberate turn as slow. Turns that arrive together wait for one
+ * another and play on at their own speeds; only with a good deal waiting (`behindMs`) is each a little shortened, so the
+ * picture catches up without a visible rush. `null` for no earlier move.
  */
-export function turnDurationMs(gapMs: number | null, waiting: number): number {
+export function turnDurationMs(gapMs: number | null, behindMs: number): number {
   const base = gapMs === null || !Number.isFinite(gapMs) ? FIRST_TURN_MS : Math.min(MAX_TURN_MS, Math.max(MIN_TURN_MS, gapMs));
-  if (waiting <= 0) return Math.round(base);
-  return Math.max(RUSH_TURN_MS, Math.round(base * (1 - 0.25 * waiting)));
+  return Math.max(RUSH_TURN_MS, Math.round(base * (1 - Math.min(0.5, Math.max(0, behindMs) / CATCH_UP_MS))));
+}
+
+/** How much drawing is waiting in a queue, at its natural speed. */
+export function backlogMs(queue: readonly QueuedTurn[]): number {
+  return queue.reduce((sum, t) => sum + turnDurationMs(t.gapMs, 0), 0);
 }
 
 function prefersReducedMotion(): boolean {
@@ -95,7 +101,7 @@ export function stepTurns(clock: TurnClock, now: number): TurnClock & { finished
       // A lone face turn that has only just arrived waits a moment for a possible other half of a slice turn.
       if (head.holdUntil !== undefined && now < head.holdUntil && queue.length === 1 && isFaceMove(head.turn)) break;
       queue.shift();
-      active = { turn: head.turn, start: startAt, dur: turnDurationMs(head.gapMs, queue.length) };
+      active = { turn: head.turn, start: startAt, dur: turnDurationMs(head.gapMs, backlogMs(queue)) };
     }
     if (now - active.start < active.dur) break;
     shown = applyMove(shown, moveToken(active.turn));
@@ -146,11 +152,13 @@ export function enqueueTurn(clock: TurnClock, incoming: QueuedTurn, now: number)
  * Turns a facelet string that keeps changing (a live cube) into what to draw: each single move
  * between one value and the next plays as layers turning (a face turn, a middle slice or whole-cube rotation, or
  * the two opposite-face turns a real M/E/S arrives as, which play as one slice turn; see enqueueTurn), queued
- * in order and timed by the real gap since the move before it (sped up if they pile up; see turnDurationMs). Any other change (a re-sync, a whole new
+ * in order and timed by the real gap since the move before it (see turnDurationMs). With `live`, the turns are taken straight
+ * from the connected cube instead, so two that arrive in one Bluetooth message, which React would show as a single change, still
+ * play one after the other at the pace they were made; `target` then only confirms (or corrects) where they lead. Any other change (a re-sync, a whole new
  * scramble) just snaps, and so does everything under reduced motion. However the turns were timed, the cube
  * ends on exactly the target. All state moves happen in animation frames, never during render or in the effect itself.
  */
-export function useTurnAnimation(target: string, opts?: { jiggle?: boolean }): TurnView {
+export function useTurnAnimation(target: string, opts?: { jiggle?: boolean; live?: boolean }): TurnView {
   const [view, setView] = useState<TurnView>({ facelets: target, turning: null });
   const lastTargetRef = useRef(target);
   const lastArrivalRef = useRef<number | null>(null);
@@ -162,6 +170,10 @@ export function useTurnAnimation(target: string, opts?: { jiggle?: boolean }): T
   const frameRef = useRef<(now: number) => void>(() => {});
   const jiggleOn = !!opts?.jiggle;
   const jiggleOnRef = useRef(jiggleOn);
+  const live = !!opts?.live;
+  // The cube after each live turn `target` has not caught up with yet, and when the last one was made.
+  const aheadRef = useRef<string[]>([]);
+  const lastStampRef = useRef<number | null>(null);
   // Recent finished turns, for the wobble that follows each (a pure function of the time since it ended).
   const eventsRef = useRef<JiggleEvent[]>([]);
 
@@ -226,7 +238,34 @@ export function useTurnAnimation(target: string, opts?: { jiggle?: boolean }): T
   }, []);
 
   useEffect(() => {
+    if (!live) return undefined;
+    return subscribeRawMoves(({ token, timeStampMs }) => {
+      const turn = parseMove(token);
+      if (!turn || prefersReducedMotion()) return;
+      const next = applyMove(lastTargetRef.current, token);
+      if (next === lastTargetRef.current) return;
+      const arrival = performance.now();
+      const gapMs = lastStampRef.current === null ? null : Math.max(0, timeStampMs - lastStampRef.current);
+      lastStampRef.current = timeStampMs;
+      lastArrivalRef.current = arrival;
+      lastTargetRef.current = next;
+      aheadRef.current.push(next);
+      const clock = enqueueTurn({ shown: shownRef.current, active: activeRef.current, queue: queueRef.current }, { turn, gapMs }, arrival);
+      activeRef.current = clock.active;
+      queueRef.current = clock.queue;
+      if (!rafRef.current) rafRef.current = requestAnimationFrame(frameRef.current);
+    });
+  }, [live]);
+
+  useEffect(() => {
     const previous = lastTargetRef.current;
+    const known = aheadRef.current.lastIndexOf(target);
+    if (known >= 0) {
+      // a live turn already being drawn
+      aheadRef.current.splice(0, known + 1);
+      return;
+    }
+    aheadRef.current = [];
     if (previous === target) return;
     lastTargetRef.current = target;
     const arrival = performance.now();

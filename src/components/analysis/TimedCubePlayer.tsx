@@ -140,9 +140,9 @@ function prefersReducedMotion(): boolean {
 
 function readRealPauses(): boolean {
   try {
-    return localStorage.getItem(REAL_PAUSES_KEY) === "1";
+    return localStorage.getItem(REAL_PAUSES_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 

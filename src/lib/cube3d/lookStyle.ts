@@ -17,10 +17,10 @@ export interface StickerStyleSpec {
 }
 
 export const STICKER_SPECS: Record<StickerStyle, StickerStyleSpec> = {
-  bright: { plate: "dome", roughness: 0.55, specular: 0.3, paintedBody: false },
-  pastel: { plate: "dome", roughness: 0.62, specular: 0.25, paintedBody: false },
-  stickerless: { plate: "plate", roughness: 0.38, specular: 0.5, paintedBody: true },
-  tiled: { plate: "tile", roughness: 0.5, specular: 0.3, paintedBody: false },
+  bright: { plate: "dome", roughness: 0.26, specular: 0.8, paintedBody: false },
+  pastel: { plate: "dome", roughness: 0.34, specular: 0.7, paintedBody: false },
+  stickerless: { plate: "plate", roughness: 0.2, specular: 0.9, paintedBody: true },
+  tiled: { plate: "tile", roughness: 0.14, specular: 1, paintedBody: false },
 };
 
 export interface BodySpec {
@@ -29,14 +29,12 @@ export interface BodySpec {
   roughness: number;
   /** the dark core seen through the gaps between cubies */
   core: string;
-  /** colour of the motion-blur ghosts of the body, linear-ish 0..1 */
-  ghost: Rgb;
 }
 
 export const BODY_SPECS: Record<BodyColor, BodySpec> = {
-  black: { hex: null, roughness: 0.3, core: "#050507", ghost: [0.04, 0.04, 0.05] },
-  graphite: { hex: "#2b2d33", roughness: 0.34, core: "#0d0e11", ghost: [0.1, 0.105, 0.12] },
-  white: { hex: "#e8e8ea", roughness: 0.4, core: "#8a8b90", ghost: [0.62, 0.62, 0.64] },
+  black: { hex: null, roughness: 0.24, core: "#050507" },
+  graphite: { hex: "#2b2d33", roughness: 0.28, core: "#0d0e11" },
+  white: { hex: "#e8e8ea", roughness: 0.3, core: "#8a8b90" },
 };
 
 const luma = ([r, g, b]: Rgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b;

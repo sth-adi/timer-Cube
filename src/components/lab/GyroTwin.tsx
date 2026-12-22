@@ -8,8 +8,7 @@ import { calibrationFor, useGyroStore } from "@/lib/store/gyroStore";
 import { useSmartCubeStore } from "@/lib/store/smartCubeStore";
 import { useSettingsStore } from "@/lib/store/settingsStore";
 import { HOME_ORIENTATION, RotationTracker, cssMatrix3d, matToQuat, orientationLabel, quatToMat, type Quat } from "@/lib/gyro/orientation";
-import { springStep, type SpringPose } from "@/lib/gyro/smooth";
-import { predictOrientation, type TimedQuat } from "@/lib/gyro/predict";
+import { PosePlayout } from "@/lib/gyro/playout";
 import { liveMoveLabel } from "@/lib/smartcube/moveLabel";
 import { TurnCube } from "./TurnCube";
 import { Cube3D, type Cube3DHandle } from "@/components/cube3d/Cube3D";
@@ -60,9 +59,9 @@ interface GyroTwinProps {
  * cube's own IMU, so tilting the cube tilts the twin. Built from plain CSS
  * 3D faces (like CubeLookaheadIcon) rather than a WebGL scene; orientation
  * updates go straight to the DOM via a ref, never through React state. The
- * cube streams its pose at ~20-30 Hz, so the drawn pose chases the latest
- * sample each frame (see lib/gyro/smooth) instead of stepping to it, and the
- * loop stops when it arrives. When a turn changes the stickers, the ones that
+ * cube streams its pose at ~20-30 Hz, so the samples are played
+ * back evenly a moment behind (see lib/gyro/playout), and the loop stops when
+ * the cube rests. When a turn changes the stickers, the ones that
  * changed colour get a quick brightness pulse so a turn reads as motion.
  *
  * While a smart-cube solve is live the pieces of the current stage that are not home yet are drawn a little
@@ -113,43 +112,26 @@ export function GyroTwin({ size = 120, className, showControls = true, camera = 
     if (!ref) return;
     const { calibration } = calibrationFor(protocolName);
     const tracker = new RotationTracker(ref, calibration);
-    // The pose being drawn is a critically damped spring pulled toward the latest sample: the cube streams
-    // ~20 samples a second, and a spring keeps it gliding between them at the display's frame rate instead of
-    // stepping once per sample. With reduced motion it just snaps.
-    let pose: SpringPose | null = null;
+    // The cube streams a few dozen samples a second, unevenly. They are played back on their own even beat a moment behind,
+    // so the twin moves at the speed the cube did (see lib/gyro/playout). With reduced motion it just snaps.
+    const playout = new PosePlayout();
     let target: Quat | null = null;
-    // the last two samples (arrival times), to aim the spring a few tens of ms ahead of the newest one
-    let latest: TimedQuat | null = null;
-    let before: TimedQuat | null = null;
     let raf = 0;
-    let lastFrameAt = 0;
     let rotationId = 0;
     const reduceMotion = prefersReducedMotion();
     const frame = (now: number) => {
       raf = 0;
       if (!target) return;
-      // aim slightly ahead along the last angular velocity; stale or reduced motion gives the sample itself
-      const aim = latest ? predictOrientation(before, latest, performance.now(), !reduceMotion) : target;
-      const dt = lastFrameAt ? Math.min(100, now - lastFrameAt) : 1000 / 60;
-      lastFrameAt = now;
-      let settled = true;
-      if (!pose || reduceMotion) {
-        pose = { q: target, w: [0, 0, 0] };
-      } else {
-        const next = springStep(pose, aim, dt);
-        pose = next;
-        // a stale lead is dropped, so the spring only rests once it is on the real sample
-        settled = next.settled && aim === target;
-      }
-      setPose(pose.q);
-      if (settled) lastFrameAt = 0;
-      else raf = requestAnimationFrame(frame);
+      if (reduceMotion) return setPose(target);
+      const next = playout.at(now);
+      if (!next) return;
+      setPose(next.q);
+      if (!next.settled) raf = requestAnimationFrame(frame);
     };
     const unsubscribe = subscribeGyro((sample) => {
       const out = tracker.push(sample);
       target = matToQuat(out.orientation);
-      before = latest;
-      latest = { q: target, atMs: performance.now() };
+      playout.push(target, performance.now());
       if (!raf) raf = requestAnimationFrame(frame);
       if (out.segment) setLabel(orientationLabel(out.segment.orientation));
       if (out.rotation) {
@@ -176,7 +158,7 @@ export function GyroTwin({ size = 120, className, showControls = true, camera = 
   }, []);
 
   // Each turn the cube reports plays as that layer turning; anything bigger just snaps.
-  const turnView = useTurnAnimation(facelets, { jiggle: useGl });
+  const turnView = useTurnAnimation(facelets, { jiggle: useGl, live: true });
   const solveLive = useSmartCubeStore((s) => s.armed || s.recording);
   const progressFills = useProgressFills(turnView.facelets, solveLive, size);
 

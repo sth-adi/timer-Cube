@@ -184,7 +184,7 @@ export function ReplayStageCube({
       prevPos = pos;
 
       let base: Quat = FIXED_VIEW;
-      const target = d.stream && d.moveMs ? streamQuatAt(d.stream, solveMsAtPosition(d.starts, d.moveMs, pos)) : null;
+      const target = d.stream && d.moveMs ? streamQuatAt(d.stream, solveMsAtPosition(d.ends, d.moveMs, pos)) : null;
       if (target) {
         if (!pose || reduce) pose = { q: target, w: [0, 0, 0] };
         else {

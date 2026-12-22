@@ -9,7 +9,7 @@ import { CAMERA } from "./cube3d";
  * copied into the reel canvas with drawImage. The frame functions are synchronous, but three.js loads lazily, so
  * `preloadCubeLayer` is called when a reel page mounts; until it has resolved (or if WebGL is unavailable)
  * `drawCubeLayer` returns false and the caller draws the 2D software cube instead. Once ready, a frame is a pure
- * function of its arguments (no motion blur, which depends on frame timing), so a given t always looks the same.
+ * function of its arguments, so a given t always looks the same.
  */
 
 /** Pixel width of the offscreen render for the 1080-wide video (the cube is drawn about this large). */
@@ -79,7 +79,7 @@ export function drawCubeLayer(ctx: CanvasRenderingContext2D, f: CubeLayerFrame, 
       facelets: f.facelets,
       turning: turn && f.turning ? { turn, progress: f.turning.progress } : null,
       orientation: matToQuat(GRIP as unknown as Mat3),
-      motionBlur: false,
+      motionBlur: true,
       look: f.look,
     };
     layer.scene.render(state);

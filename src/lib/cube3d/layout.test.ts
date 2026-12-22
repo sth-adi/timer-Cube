@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMove } from "@/lib/cube-engine/stickerTurns";
-import { CUBIE_LAYOUT, blurTrail, cubieTurns, easeTurn, easeTurnSlope, fillToHex, ghostOpacity, liftColor, rotateAbout, stickerJitter, toneColor, turnSpeedPerFrame, ASSUMED_TURN_FRAMES } from "./layout";
+import { CUBIE_LAYOUT, cubieTurns, easeTurn, easeTurnSlope, exposures, fillToHex, rotateAbout, stickerJitter, toneColor } from "./layout";
 
 const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
 
@@ -74,13 +74,6 @@ describe("easing", () => {
 });
 
 describe("colours", () => {
-  it("lifts toward bright without leaving 0..1", () => {
-    const [r, g, b] = liftColor("#e0332f");
-    expect(r).toBeGreaterThan(0xe0 / 255);
-    expect(g).toBeGreaterThan(0x33 / 255);
-    expect(liftColor("#ffffff").every((v) => v === 1)).toBe(true);
-    expect(b).toBeLessThanOrEqual(1);
-  });
   it("gives stickers a steady, bounded tone variation", () => {
     expect(stickerJitter(7)).toBe(stickerJitter(7));
     for (let i = 0; i < 54; i++) expect(Math.abs(stickerJitter(i))).toBeLessThanOrEqual(1);
@@ -92,25 +85,24 @@ describe("colours", () => {
   });
 });
 
-describe("blur", () => {
-  it("has no trail when slow and a short trail behind the layer when fast", () => {
-    expect(blurTrail(1, 0.01)).toEqual([]);
-    const t = blurTrail(1, 0.2, 3);
-    expect(t).toHaveLength(3);
-    expect(t[0]).toBeLessThan(1);
-    expect(t[2]).toBeLessThan(t[0]);
-    const back = blurTrail(-1, -0.2, 3);
-    expect(back[0]).toBeGreaterThan(-1);
+describe("exposures", () => {
+  const turn = parseMove("U")!;
+  it("exposes a fast turn over several moments, ending on the one asked for", () => {
+    const e = exposures(turn, 0.5, 80, 100, 16);
+    expect(e.length).toBeGreaterThan(3);
+    expect(e[0]).toBe(0.5);
+    for (let i = 1; i < e.length; i++) expect(e[i]).toBeLessThan(e[i - 1]);
+    // half a frame at 60 fps
+    expect(0.5 - e[e.length - 1]).toBeLessThan(1000 / 120 / 80);
   });
-  it("caps the sweep and fades ghosts", () => {
-    const t = blurTrail(0, 5, 4);
-    expect(Math.abs(t[3])).toBeLessThanOrEqual(0.34 + 1e-9);
-    expect(ghostOpacity(0, 3, 0.3)).toBeGreaterThan(ghostOpacity(2, 3, 0.3));
-    expect(ghostOpacity(0, 3, 0.01)).toBe(0);
-    expect(ghostOpacity(0, 3, 9)).toBeLessThanOrEqual(0.1);
+  it("needs fewer for a slower turn or a smaller picture, and keeps to the budget", () => {
+    expect(exposures(turn, 0.5, 300, 100, 16).length).toBeLessThan(exposures(turn, 0.5, 80, 100, 16).length);
+    expect(exposures(turn, 0.5, 80, 20, 16).length).toBeLessThan(exposures(turn, 0.5, 80, 100, 16).length);
+    expect(exposures(turn, 0.5, 80, 400, 5)).toHaveLength(5);
+    expect(exposures(turn, 0.5, 80, 400, 0.4)).toEqual([0.5]);
+    expect(exposures(turn, 0, 80, 400, 5)).toEqual([0]);
   });
 });
-
 
 describe("fillToHex", () => {
   it("reads the CSS colours stickerFills carries", () => {
@@ -123,23 +115,5 @@ describe("fillToHex", () => {
     expect(fillToHex(undefined)).toBeNull();
     expect(fillToHex("")).toBeNull();
     expect(fillToHex("red")).toBeNull();
-  });
-});
-
-describe("turnSpeedPerFrame", () => {
-  it("falls back to the assumed duration without a real one", () => {
-    expect(turnSpeedPerFrame(3)).toBeCloseTo(3 / ASSUMED_TURN_FRAMES);
-    expect(turnSpeedPerFrame(3, undefined)).toBeCloseTo(3 / ASSUMED_TURN_FRAMES);
-    expect(turnSpeedPerFrame(3, NaN)).toBeCloseTo(3 / ASSUMED_TURN_FRAMES);
-  });
-  it("is faster the shorter the turn and keeps the sign", () => {
-    expect(turnSpeedPerFrame(3, 100)).toBeGreaterThan(turnSpeedPerFrame(3, 300));
-    expect(turnSpeedPerFrame(-3, 100)).toBeCloseTo(-turnSpeedPerFrame(3, 100));
-    expect(turnSpeedPerFrame(3, 100)).toBeCloseTo((3 * 1000) / 60 / 100);
-  });
-  it("a fast turn blurs more than a slow one", () => {
-    const sweep = (ms: number) => Math.abs(blurTrail(0, turnSpeedPerFrame(2, ms), 2)[1] ?? 0);
-    expect(sweep(80)).toBeGreaterThan(sweep(200));
-    expect(blurTrail(0, turnSpeedPerFrame(2, 1500), 2)).toEqual([]);
   });
 });

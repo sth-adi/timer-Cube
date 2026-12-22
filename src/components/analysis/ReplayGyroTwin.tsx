@@ -102,7 +102,7 @@ export function ReplayGyroTwin({
     const reduce = prefersReducedMotion();
     const lean = cameraMotionAllowed();
     let leanSpring: LeanSpring = REST_SPRING;
-    const start = streamQuatAt(dataRef.current.stream, solveMsAtPosition(dataRef.current.starts, dataRef.current.moveMs, anchorRef.current.pos));
+    const start = streamQuatAt(dataRef.current.stream, solveMsAtPosition(dataRef.current.ends, dataRef.current.moveMs, anchorRef.current.pos));
     if (start) {
       poseRef.current = { q: start, w: [0, 0, 0] };
       el.style.transform = `${GYRO_TWIN_CAMERA} ${cssMatrix3d(quatToMat(start))}`;
@@ -112,10 +112,10 @@ export function ReplayGyroTwin({
     const frame = (now: number) => {
       raf = 0;
       const a = anchorRef.current;
-      const { stream: st, moveMs: mm, starts: ss, ends: es, turns: lt } = dataRef.current;
+      const { stream: st, moveMs: mm, ends: es, turns: lt } = dataRef.current;
       const end = es.length ? es[es.length - 1] : 0;
       const pos = Math.max(0, Math.min(end, a.pos + (a.rate ? (now - a.at) * a.rate : 0)));
-      const target = streamQuatAt(st, solveMsAtPosition(ss, mm, pos));
+      const target = streamQuatAt(st, solveMsAtPosition(es, mm, pos));
       let settled = true;
       if (target) {
         const dt = last ? Math.min(100, now - last) : 1000 / 60;
