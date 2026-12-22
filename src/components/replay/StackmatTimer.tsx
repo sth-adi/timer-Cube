@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 import { SEVEN_SEGMENTS, lcdReading } from "@/lib/analysis/replayStage";
 
 /** Half the digit's width and height, and the segment thickness, in the SVG's own units. */
@@ -41,7 +41,7 @@ function lineAt(dx: number): { y: number; angle: number } {
   return { y, angle: (Math.atan(slope) * 180) / Math.PI };
 }
 
-function Digit({ value }: { value: number | null }) {
+const Digit = memo(function Digit({ value }: { value: number | null }) {
   const lit = value === null ? "" : SEVEN_SEGMENTS[value];
   return (
     <>
@@ -50,19 +50,50 @@ function Digit({ value }: { value: number | null }) {
       ))}
     </>
   );
-}
+});
 
 /**
  * A stackmat timer, drawn in SVG: the dark curved body, the grey-green LCD with seven-segment digits, the
  * red and green LEDs, the round buttons and the two hand pads at the sides. It shows `ms` the way the real
  * one does (hundredths, truncated); `running` lights the green LED and a stopped one lights the red.
  * Colours come from replaystage.css, so the body stays a body in every theme.
+ *
+ * The digits change every frame while a replay plays, next to a 3D cube that needs the time: they are a picture of their own over
+ * the rest, which is drawn once.
  */
 export function StackmatTimer({ ms, running, className }: { ms: number; running: boolean; className?: string }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const { cells, colon } = lcdReading(ms);
   return (
-    <svg viewBox="0 0 400 150" role="img" aria-label={`Stackmat timer, ${(ms / 1000).toFixed(2)} seconds`} className={className} focusable="false">
+    <div role="img" aria-label={`Stackmat timer, ${(ms / 1000).toFixed(2)} seconds`} className={className} style={{ position: "relative", aspectRatio: "400 / 150" }}>
+      <Face running={running} />
+      <svg viewBox="0 0 400 150" aria-hidden="true" focusable="false" className="absolute inset-0 h-full w-full overflow-visible" style={{ willChange: "transform" }}>
+      {cells.map((value, i) => {
+        const { y, angle } = lineAt(CELL_X[i]);
+        return (
+          <g key={i} transform={`translate(${200 + CELL_X[i]} ${y.toFixed(2)}) rotate(${angle.toFixed(2)})`}>
+            <Digit value={value} />
+          </g>
+        );
+      })}
+      {(() => {
+        const { y, angle } = lineAt(DOT_X);
+        return <circle cx={200 + DOT_X} cy={y + HH + 0.4} r="1.5" className="stackmat__seg stackmat__seg--on" transform={`rotate(${angle.toFixed(2)} ${200 + DOT_X} ${y})`} />;
+      })()}
+      {colon &&
+        [-4, 4].map((dy) => {
+          const { y } = lineAt(COLON_X);
+          return <circle key={dy} cx={200 + COLON_X} cy={y + dy} r="1.4" className="stackmat__seg stackmat__seg--on" />;
+        })}
+      </svg>
+    </div>
+  );
+}
+
+/** Everything but the digits. */
+const Face = memo(function Face({ running }: { running: boolean }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  return (
+    <svg viewBox="0 0 400 150" aria-hidden="true" focusable="false" className="absolute inset-0 h-full w-full overflow-visible">
       <defs>
         <pattern id={`${uid}mos`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="10" height="10" className="stackmat__tile-gap" />
@@ -103,24 +134,6 @@ export function StackmatTimer({ ms, running, className }: { ms: number; running:
       <path d="M 52 124 Q 200 6 348 124 Q 348 140 330 140 Q 200 90 70 140 Q 52 140 52 124 Z" fill={`url(#${uid}metal)`} className="stackmat__plate" />
       <path d="M 126 96 Q 200 56 274 96 L 270 116 Q 200 92 130 116 Z" className="stackmat__lcd" />
 
-      {cells.map((value, i) => {
-        const { y, angle } = lineAt(CELL_X[i]);
-        return (
-          <g key={i} transform={`translate(${200 + CELL_X[i]} ${y.toFixed(2)}) rotate(${angle.toFixed(2)})`}>
-            <Digit value={value} />
-          </g>
-        );
-      })}
-      {(() => {
-        const { y, angle } = lineAt(DOT_X);
-        return <circle cx={200 + DOT_X} cy={y + HH + 0.4} r="1.5" className="stackmat__seg stackmat__seg--on" transform={`rotate(${angle.toFixed(2)} ${200 + DOT_X} ${y})`} />;
-      })()}
-      {colon &&
-        [-4, 4].map((dy) => {
-          const { y } = lineAt(COLON_X);
-          return <circle key={dy} cx={200 + COLON_X} cy={y + dy} r="1.4" className="stackmat__seg stackmat__seg--on" />;
-        })}
-
       <circle cx="112" cy="86" r="4" className={running ? "stackmat__led stackmat__led--green" : "stackmat__led stackmat__led--off"} />
       <circle cx="114" cy="101" r="4" className={running ? "stackmat__led stackmat__led--off" : "stackmat__led stackmat__led--red"} />
       <g transform="translate(90 118)">
@@ -137,4 +150,4 @@ export function StackmatTimer({ ms, running, className }: { ms: number; running:
       </g>
     </svg>
   );
-}
+});

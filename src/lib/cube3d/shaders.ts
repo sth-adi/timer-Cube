@@ -292,8 +292,9 @@ export function dressReflection(m: MeshBasicMaterial, u: CubeUniforms & Partial<
 /** Averages the exposures of one frame. */
 export const COPY_FRAGMENT = /* glsl */ `
 uniform sampler2D uFrame;
+uniform float uPart;
 varying vec2 vAt;
-void main() { gl_FragColor = texture2D(uFrame, vAt); }
+void main() { gl_FragColor = texture2D(uFrame, vAt * uPart); }
 `;
 export const SCREEN_VERTEX = /* glsl */ `
 varying vec2 vAt;
@@ -306,6 +307,7 @@ void main() { vAt = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0
 export const DEVELOP_FRAGMENT = /* glsl */ `
 uniform sampler2D uFrame;
 uniform float uExposure;
+uniform float uPart;
 varying vec2 vAt;
 vec3 neutral(vec3 c) {
   float x = min(c.r, min(c.g, c.b));
@@ -318,7 +320,8 @@ vec3 neutral(vec3 c) {
   return mix(c, vec3(top), 1.0 - 1.0 / (0.15 * (peak - top) + 1.0));
 }
 void main() {
-  vec4 f = texture2D(uFrame, vAt);
+  // stay half a texel inside the part in use
+  vec4 f = texture2D(uFrame, min(vAt * uPart, vec2(uPart) - 0.5 / vec2(textureSize(uFrame, 0))));
   vec3 c = f.a > 0.0 ? neutral(max(f.rgb / f.a, 0.0) * uExposure) : vec3(0.0);
   c = mix(1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, c * 12.92, step(c, vec3(0.0031308)));
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;

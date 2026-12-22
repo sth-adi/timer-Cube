@@ -102,6 +102,12 @@ describe("exposures", () => {
     expect(exposures(turn, 0.5, 80, 400, 0.4)).toEqual([0.5]);
     expect(exposures(turn, 0, 80, 400, 5)).toEqual([0]);
   });
+  it("closes the shutter sooner on a small budget, so two exposures are never two visible edges", () => {
+    const wide = exposures(turn, 0.5, 80, 130, 40);
+    const tight = exposures(turn, 0.5, 80, 130, 2);
+    expect(tight).toHaveLength(2);
+    expect(0.5 - tight[1]).toBeLessThan((0.5 - wide[wide.length - 1]) / 4);
+  });
 });
 
 describe("fillToHex", () => {

@@ -716,12 +716,15 @@ export function SmartCubeTimer() {
   // A replay opened by gesture for the last *saved* solve, when there's no
   // live recap on screen to replay instead.
   const [savedReplay, setSavedReplay] = useState<{
+    id: string;
+    updatedAt?: number;
     scramble: string;
     reconstruction: string;
     timeMs: number;
     moveTimestamps?: number[];
     moveHalfTimestamps?: (number | null)[];
   } | null>(null);
+  const savedReplayFull = useFullSolve(savedReplay);
 
   // A manual escape hatch for "I don't want to physically re-scramble to
   // dismiss this" — jumps straight to the scrambling screen instead of
@@ -886,6 +889,8 @@ export function SmartCubeTimer() {
       }
       if (!lastSolve?.reconstruction) return null;
       setSavedReplay({
+        id: lastSolve.id,
+        updatedAt: lastSolve.updatedAt,
         scramble: lastSolve.scramble,
         reconstruction: lastSolve.reconstruction,
         timeMs: lastSolve.timeMs,
@@ -1323,6 +1328,7 @@ export function SmartCubeTimer() {
           timeMs={savedReplay.timeMs}
           moveTimestamps={savedReplay.moveTimestamps}
           moveHalfTimestamps={savedReplay.moveHalfTimestamps}
+          gyroStream={savedReplayFull.solve?.gyroStream}
           onClose={() => setSavedReplay(null)}
         />
       )}

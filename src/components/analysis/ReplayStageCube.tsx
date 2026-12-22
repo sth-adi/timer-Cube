@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Cube3D } from "@/components/cube3d/Cube3D";
+import { Cube3D, type Cube3DHandle } from "@/components/cube3d/Cube3D";
 import { useCubeLook } from "@/components/settings/useCubeLook";
 import type { TurnState } from "@/components/lab/TurnCube";
 import { REST_JIGGLE, buildJiggleEvents, rattleAt, wobbleAt, type CubeJiggle } from "@/lib/cube3d/jiggle";
@@ -103,6 +103,8 @@ export function ReplayStageCube({
 }) {
   const look = useCubeLook();
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef<HTMLDivElement | null>(null);
+  const cubeRef = useRef<Cube3DHandle | null>(null);
   const [view, setView] = useState<View>(() => ({ facelets: faceletsAfter[0], turning: null, orientation: FIXED_VIEW, jiggle: null, zoom: 1, highlight: null, nextMove: null }));
   const kickRef = useRef<() => void>(() => {});
   const orbitRef = useRef({ yaw: 0, pitch: 0 });
@@ -237,7 +239,16 @@ export function ReplayStageCube({
       const sig = `${facelets}|${turning ? `${k}:${progress.toFixed(4)}` : ""}|${orientation.x.toFixed(5)},${orientation.y.toFixed(5)},${orientation.z.toFixed(5)},${orientation.w.toFixed(5)}|${jiggle ? jiggle.wobble.map((v) => v.toFixed(5)).join(",") : ""}|${jiggle?.rattle ? `${jiggle.rattle.ageMs.toFixed(1)}:${jiggle.rattle.strength.toFixed(3)}` : ""}|${dir.zoom.toFixed(4)}|${highlight ? `${highlight.stickers.length}:${highlight.strength.toFixed(3)}` : ""}|${nextMove ?? ""}`;
       if (sig !== lastKey) {
         lastKey = sig;
-        setView({ facelets, turning, orientation, jiggle, zoom: dir.zoom, highlight, nextMove });
+        const next = { facelets, turning, orientation, jiggle, zoom: dir.zoom, highlight, nextMove };
+        // Straight onto the canvas in this very frame. Through React it would land a frame late now and then, which is a stutter.
+        if (cubeRef.current?.show(next)) {
+          const box = boxRef.current;
+          if (box) {
+            box.dataset.facelets = facelets;
+            box.dataset.turning = turning ? "true" : "false";
+          }
+          if (zoomRef.current) zoomRef.current.style.transform = dir.zoom === 1 ? "" : `scale(${dir.zoom})`;
+        } else setView(next);
       }
       if (running || !settled) raf = requestAnimationFrame(frame);
       else last = 0;
@@ -326,8 +337,9 @@ export function ReplayStageCube({
       data-halves={halves?.some(Boolean) ? JSON.stringify(halves.flatMap((h, i) => (h ? [[i, h.firstStart, h.firstEnd, h.secondStart, h.secondEnd]] : []))) : undefined}
     >
       {/* The box is 78% of the stage's width: the cube itself then fills about 56% of it. */}
-      <div className="h-[78cqw] w-[78cqw] shrink-0" style={view.zoom !== 1 ? { transform: `scale(${view.zoom})` } : undefined}>
+      <div ref={zoomRef} className="h-[78cqw] w-[78cqw] shrink-0" style={view.zoom !== 1 ? { transform: `scale(${view.zoom})` } : undefined}>
         <Cube3D
+          ref={cubeRef}
           look={look}
           facelets={view.facelets}
           turning={view.turning}

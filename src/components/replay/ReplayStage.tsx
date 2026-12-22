@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
 import type { ReplayTimeline } from "@/lib/analysis/replayTiming";
 import { displayIndexForMove } from "@/lib/analysis/replayDisplay";
 import { phaseAt, stageClockMs, type ReplayStageInfo } from "@/lib/analysis/replayStage";
@@ -55,7 +55,7 @@ export function ReplayStage({
   const current = displayIndexForMove(info.moves, activeMove);
   const turning = activeMove >= 0 && positionMs < (timeline.ends[activeMove] ?? 0);
   const phase = phaseAt(info.marks, activeMove);
-  const tokens = info.moves.map((m) => m.token);
+  const tokens = useMemo(() => info.moves.map((m) => m.token), [info.moves]);
   const unit = info.resultUnit ?? (/\d$/.test(info.resultLabel) ? "s" : "");
   const timeChars = info.resultLabel.length;
   // The big time fills about nine tenths of the card's width, up to a quarter of it per character pair.

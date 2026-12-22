@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { moveCounter, moveGridLayout, moveState } from "@/lib/analysis/replayStage";
 
 /**
@@ -7,7 +7,7 @@ import { moveCounter, moveGridLayout, moveState } from "@/lib/analysis/replaySta
  * as progress. A tiny tracked line above it names what this is, the phase and how far along ("013 / 132").
  * `widthPx` is the room it has; the columns and the text size follow it.
  */
-export function MoveGrid({
+export const MoveGrid = memo(function MoveGrid({
   tokens,
   current,
   turning,
@@ -48,4 +48,4 @@ export function MoveGrid({
       </ol>
     </div>
   );
-}
+});

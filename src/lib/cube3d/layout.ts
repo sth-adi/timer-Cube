@@ -143,11 +143,14 @@ export const ASSUMED_TURN_MS = 160;
 const FRAME_MS = 1000 / 60;
 /** How much of each frame the shutter is open: half, as a film camera has it. */
 const SHUTTER = 0.5;
+/** Two exposures further apart than this at the layer's edge are seen as two edges. */
+const WIDEST_STEP_PX = 6;
 
 /**
  * Motion blur the way a camera makes it: the moments of a turn (as progress, newest first) that one frame is exposed over.
  * The frame is the average of the cube drawn at each. Enough moments that the layer's outer edge moves about 3 pixels from
- * one to the next (`pxPerUnit` pixels to one piece), at most `budget`; just the one when the layer is hardly moving.
+ * one to the next (`pxPerUnit` pixels to one piece), at most `budget`; just the one when the layer is hardly moving. When the
+ * budget is too small for the whole streak the shutter closes sooner instead: a short smooth smear, never a row of ghosts.
  */
 export function exposures(turn: MoveSpec, progress: number, turnMs: number | undefined, pxPerUnit: number, budget: number): number[] {
   const ms = turnMs !== undefined && Number.isFinite(turnMs) && turnMs > 0 ? Math.max(40, turnMs) : ASSUMED_TURN_MS;
@@ -157,5 +160,6 @@ export function exposures(turn: MoveSpec, progress: number, turnMs: number | und
   for (const t of cubieTurns(turn, (progress + from) / 2)) slope = Math.max(slope, Math.abs(t?.slope ?? 0));
   const edgePx = slope * (progress - from) * 1.9 * pxPerUnit;
   const n = Math.max(1, Math.min(Math.floor(budget), Math.ceil(edgePx / 3)));
-  return Array.from({ length: n }, (_, i) => progress - ((progress - from) * i) / n);
+  const open = (progress - from) * Math.min(1, (n * WIDEST_STEP_PX) / Math.max(edgePx, 1e-6));
+  return Array.from({ length: n }, (_, i) => progress - (open * i) / n);
 }

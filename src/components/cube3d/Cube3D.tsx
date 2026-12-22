@@ -19,6 +19,21 @@ type Quat = { x: number; y: number; z: number; w: number };
  */
 export interface Cube3DHandle {
   setOrientation(q: Quat | null): void;
+  /**
+   * Draws the cube like this now, in the caller's own animation frame: no wait for React, so every frame shows its own moment.
+   * It stays that way, over the props of the same names. False when there is no 3D picture to draw on; use the props then.
+   */
+  show(view: CubeView): boolean;
+}
+
+/** What `show` can set. */
+export interface CubeView {
+  facelets: string;
+  turning: TurnState | null;
+  orientation: Quat | null;
+  jiggle: CubeJiggle | null;
+  highlight: { stickers: readonly number[]; strength: number } | null;
+  nextMove: string | null;
 }
 
 /** Phones and tablets (touch, small screens) get the cheap tier; a desktop gets the middle tier. The scene steps itself down further if frames are slow. */
@@ -70,6 +85,11 @@ const SOLVED = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
 /** How long the light takes to cross a cube that has just been solved. */
 const SWEEP_MS = 850;
 
+/** The last turn of a solve has just landed. */
+function finishes(before: { facelets: string }, now: { facelets: string; turning: TurnState | null; jiggle: CubeJiggle | null }): boolean {
+  return !!now.jiggle && !now.turning && now.facelets === SOLVED && before.facelets !== SOLVED;
+}
+
 function motionAllowed(): boolean {
   try {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
@@ -105,6 +125,9 @@ export const Cube3D = memo(
     const sweepRef = useRef<{ from: number } | null>(null);
     const latest = useRef({ facelets, turning, orientation, stickerFills, jiggle, faceLetters, look, opacity, nextMove, highlight });
     const poseRef = useRef<Quat | null>(null);
+    const shownRef = useRef<CubeView | null>(null);
+    const restTimer = useRef(0);
+    const drawRef = useRef<() => void>(() => {});
     const yawRef = useRef(cameraYaw);
     const [tier] = useState<CubeQuality>(() => quality ?? defaultQuality());
     const [mode, setMode] = useState<"loading" | "gl" | "fallback">("loading");
@@ -121,7 +144,7 @@ export const Cube3D = memo(
           if (!freshRef.current) scene.refine();
           else {
             freshRef.current = false;
-            const s = latest.current;
+            const s = shownRef.current ? { ...latest.current, ...shownRef.current } : latest.current;
             const motion = motionAllowed();
             const at = sweepRef.current && motion ? (performance.now() - sweepRef.current.from) / SWEEP_MS : 1;
             if (at >= 1) sweepRef.current = null;
@@ -147,6 +170,7 @@ export const Cube3D = memo(
           setMode("fallback");
         }
       };
+      drawRef.current = draw;
       schedule.current = () => {
         freshRef.current = true;
         if (!rafRef.current) rafRef.current = requestAnimationFrame(draw);
@@ -166,6 +190,27 @@ export const Cube3D = memo(
           writeFallbackPose(q ?? latest.current.orientation);
           schedule.current();
         },
+        show(view) {
+          if (!sceneRef.current || canvasRef.current?.style.display === "none") {
+            shownRef.current = null;
+            return false;
+          }
+          if (finishes(shownRef.current ?? latest.current, view)) sweepRef.current = { from: performance.now() };
+          shownRef.current = view;
+          cancelAnimationFrame(rafRef.current);
+          window.clearTimeout(restTimer.current);
+          freshRef.current = true;
+          drawRef.current();
+          // whatever that left to do (refining a still picture) waits until the frames stop coming
+          if (rafRef.current && !sweepRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = 0;
+            restTimer.current = window.setTimeout(() => {
+              if (!rafRef.current) rafRef.current = requestAnimationFrame(drawRef.current);
+            }, 90);
+          }
+          return true;
+        },
       }),
       [],
     );
@@ -175,7 +220,7 @@ export const Cube3D = memo(
 
     useEffect(() => {
       // the last turn landing sends a band of light across the cube
-      if (jiggle && !turning && facelets === SOLVED && latest.current.facelets !== SOLVED) sweepRef.current = { from: performance.now() };
+      if (!shownRef.current && finishes(latest.current, { facelets, turning, jiggle })) sweepRef.current = { from: performance.now() };
       latest.current = { facelets, turning, orientation, stickerFills, jiggle, faceLetters, look, opacity, nextMove, highlight };
       schedule.current();
     }, [facelets, turning, orientation, stickerFills, jiggle, faceLetters, look, opacity, nextMove, highlight]);
@@ -277,6 +322,7 @@ export const Cube3D = memo(
         ro?.disconnect();
         themeObserver?.disconnect();
         cancelAnimationFrame(rafRef.current);
+        window.clearTimeout(restTimer.current);
         rafRef.current = 0;
         if (sceneRef.current) releasedRef.current = true;
         sceneRef.current?.dispose();

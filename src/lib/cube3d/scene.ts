@@ -94,13 +94,19 @@ export interface CubeSceneOptions {
 
 /**
  * What each tier costs. Every tier draws the same picture, a phone's too: the whole cube is two draw calls and has no shadow
- * maps, so what is left to save is pixels (`px` caps the canvas's longer side) and how many moments a moving frame is exposed over.
+ * maps, so what is left to save is pixels (`px` caps the canvas's longer side) and what a moving frame gets (`moving`): how many
+ * moments it is exposed over, each a whole drawing of the cube, and how much of the resolution. A device that cannot keep up steps
+ * along that list. A frame of a turn must cost about what the frames around it do, or every turn is a stutter.
  */
-const QUALITY: Record<CubeQuality, { px: number; blur: number; segments: number; fine: boolean }> = {
-  low: { px: 900, blur: 9, segments: 4, fine: true },
-  medium: { px: 1300, blur: 10, segments: 5, fine: true },
-  high: { px: 1700, blur: 16, segments: 6, fine: true },
+const QUALITY: Record<CubeQuality, { px: number; segments: number; fine: boolean; moving: readonly { moments: number; detail: number }[] }> = {
+  low: { px: 900, segments: 4, fine: true, moving: [{ moments: 2, detail: 0.85 }, { moments: 1, detail: 0.8 }, { moments: 1, detail: 0.6 }] },
+  medium: { px: 1300, segments: 5, fine: true, moving: [{ moments: 6, detail: 1 }, { moments: 2, detail: 0.85 }, { moments: 1, detail: 0.7 }] },
+  high: { px: 1700, segments: 6, fine: true, moving: [{ moments: 16, detail: 1 }, { moments: 4, detail: 1 }, { moments: 1, detail: 0.8 }] },
 };
+/** The step this device has settled on, by tier: the next cube starts there instead of stuttering its way to it again. */
+const settledStep: Record<CubeQuality, number> = { low: 0, medium: 0, high: 0 };
+/** Frames drawn closer together than this are a moving picture. */
+const MOVING_MS = 120;
 /** Sharper than this is wasted: no eye resolves it. */
 const MAX_RATIO = 3;
 /** A still cube keeps being drawn, a fraction of a pixel aside each time, until this many frames are averaged into it. */
@@ -244,6 +250,7 @@ export class CubeScene {
   /** how much of the studio's soft light falls on a surface facing a given way */
   private soft = new SphericalHarmonics3();
   private stickers: Mesh;
+  private bodies: Mesh;
   private stickerMat: MeshPhysicalMaterial;
   private bodyMat: MeshPhysicalMaterial;
   private core: Mesh;
@@ -280,18 +287,22 @@ export class CubeScene {
   /** exposures averaged into the film for the picture now showing, and whether it is a still one worth refining */
   private exposed = 0;
   private still = false;
-  /** 1 = everything the tier allows; lowered while frames come slowly, raised again once they don't */
-  private effort = 1;
+  /** which entry of the tier's `moving` list is in use */
+  private step = 0;
+  /** the share of the targets' width and height in use: a moving picture may be drawn smaller, without touching the buffers */
+  private detail = 1;
+  /** the frame time when it last stepped down, to tell whether that helped; and whether stepping has been given up */
+  private slowAt = 0;
+  private stepLocked = false;
   private lastDpr = 1;
   private lastFrameAt = 0;
   private frameEma = 0;
   private slowFrames = 0;
-  private goodFrames = 0;
-  private drops = 0;
 
   constructor(canvas: HTMLCanvasElement, opts: CubeSceneOptions = {}) {
     this.quality = opts.quality ?? "high";
     const q = QUALITY[this.quality];
+    this.step = settledStep[this.quality];
     this.camYaw = ((opts.cameraYaw ?? DEFAULT_CAM_YAW) * Math.PI) / 180;
     this.fitMode = opts.fit ?? "tight";
     const renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
@@ -303,7 +314,7 @@ export class CubeScene {
 
     this.frame = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, minFilter: LinearFilter, magFilter: LinearFilter });
     this.film = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
-    const pass = (fragmentShader: string) => new ShaderMaterial({ vertexShader: SCREEN_VERTEX, fragmentShader, uniforms: { uFrame: { value: null as Texture | null }, uExposure: { value: EXPOSURE } }, depthTest: false, depthWrite: false, blending: NoBlending });
+    const pass = (fragmentShader: string) => new ShaderMaterial({ vertexShader: SCREEN_VERTEX, fragmentShader, uniforms: { uFrame: { value: null as Texture | null }, uExposure: { value: EXPOSURE }, uPart: { value: 1 } }, depthTest: false, depthWrite: false, blending: NoBlending });
     const copy = pass(COPY_FRAGMENT);
     copy.blending = CustomBlending;
     copy.blendSrc = ConstantAlphaFactor;
@@ -344,6 +355,8 @@ export class CubeScene {
     bodies.frustumCulled = this.stickers.frustumCulled = false;
     this.core = new Mesh(new BoxGeometry(2, 2, 2), new MeshBasicMaterial({ color: 0x050507 }));
     this.cube.add(this.core, bodies, this.stickers);
+    this.bodies = bodies;
+    this.frontFirst(true);
     this.scene.add(this.cube);
     this.disposables.push(this.bodyMat, this.stickerMat, bodyGeo, this.core.geometry, this.core.material as Material);
     if (opts.reflection !== false) this.buildReflection(bodyGeo);
@@ -456,13 +469,23 @@ export class CubeScene {
 
   private applyRatio(): void {
     const cap = Math.min(MAX_RATIO, QUALITY[this.quality].px / Math.max(this.width, this.height));
-    // blur goes first when a device struggles, sharpness only after it
-    const ratio = Math.max(1, Math.min(this.lastDpr, cap) * Math.min(1, 0.5 + this.effort));
+    const ratio = Math.max(1, Math.min(this.lastDpr, cap));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.width, this.height, false);
     const { width, height } = this.renderer.domElement;
     this.frame.setSize(width, height);
     this.film.setSize(width, height);
+    this.useDetail(1);
+    this.exposed = 0;
+  }
+
+  /** Draw into this share of the targets. */
+  private useDetail(detail: number): void {
+    this.detail = detail;
+    const w = Math.max(1, Math.round(this.frame.width * detail));
+    const h = Math.max(1, Math.round(this.frame.height * detail));
+    this.frame.viewport.set(0, 0, w, h);
+    this.film.viewport.set(0, 0, w, h);
     this.exposed = 0;
   }
 
@@ -555,26 +578,36 @@ export class CubeScene {
   }
 
   /**
-   * Watches how often frames really arrive while the cube is moving. Slow ones lower the effort: fewer moments in the motion
-   * blur, then fewer pixels. Once frames have been quick for a couple of seconds it climbs back, but a device that has had to
-   * drop three times is left where it is, so the picture does not keep changing.
+   * Watches how often frames really arrive while the cube is moving, and says whether it is. Slow ones move it a step along the
+   * tier's list. If a step made no difference the wait is not for the drawing (a phone saving power shows 30 frames a second
+   * whatever is drawn), so it is taken back and the matter left alone.
    */
-  private watchFrameRate(): void {
+  private watchFrameRate(): boolean {
     const now = performance.now();
     const dt = now - this.lastFrameAt;
     this.lastFrameAt = now;
-    if (dt > 120 || dt <= 0) return;
+    if (dt > MOVING_MS || dt <= 0) return dt <= 0;
     this.frameEma = this.frameEma ? this.frameEma * 0.85 + dt * 0.15 : dt;
-    this.slowFrames = this.frameEma > 24 ? this.slowFrames + 1 : 0;
-    this.goodFrames = this.frameEma < 18.5 ? this.goodFrames + 1 : 0;
-    if (this.slowFrames >= 8 && this.effort > 0.2) {
-      this.effort *= 0.6;
-      this.drops++;
-    } else if (this.goodFrames >= 120 && this.effort < 1 && this.drops < 3) this.effort = Math.min(1, this.effort / 0.6);
-    else return;
-    this.slowFrames = this.goodFrames = 0;
+    this.slowFrames = this.frameEma > 21 ? this.slowFrames + 1 : 0;
+    if (this.stepLocked || this.slowFrames < 10) return true;
+    if (this.slowAt > 0 && this.frameEma > this.slowAt * 0.9) {
+      this.step = Math.max(0, this.step - 1);
+      this.stepLocked = true;
+    } else if (this.step < QUALITY[this.quality].moving.length - 1) {
+      this.step++;
+      this.slowAt = this.frameEma;
+    } else this.stepLocked = true;
+    settledStep[this.quality] = this.step;
+    this.slowFrames = 0;
     this.frameEma = 0;
-    this.applyRatio();
+    return true;
+  }
+
+  /** Stickers first, then the plastic behind them, then the core: what is hidden is never shaded. A see-through cube has to be drawn from the back instead. */
+  private frontFirst(on: boolean): void {
+    this.stickers.renderOrder = on ? -3 : 0;
+    this.bodies.renderOrder = on ? -2 : 0;
+    this.core.renderOrder = on ? -1 : 0;
   }
 
   /** Whole-cube alpha. Materials only go transparent below 1, so an opaque cube costs what it always did. */
@@ -591,6 +624,7 @@ export class CubeScene {
       m.opacity = v;
     }
     this.core.visible = !ghost;
+    this.frontFirst(!ghost);
     if (this.contact) (this.contact.material as MeshBasicMaterial).opacity = v;
     if (this.refl) this.refl.root.visible = !ghost;
   }
@@ -711,13 +745,14 @@ export class CubeScene {
   private expose(): void {
     const { renderer, screen } = this;
     const n = this.exposed;
-    const { width, height } = this.frame;
+    const { z: width, w: height } = this.frame.viewport;
     // a well-spread sequence of offsets inside the pixel (R2)
     this.camera.setViewOffset(width, height, ((0.5 + n * 0.7548776662) % 1) - 0.5, ((0.5 + n * 0.5698402909) % 1) - 0.5, width, height);
     renderer.setRenderTarget(this.frame);
     renderer.render(this.scene, this.camera);
     screen.quad.material = screen.copy;
     screen.copy.uniforms.uFrame.value = this.frame.texture;
+    screen.copy.uniforms.uPart.value = this.detail;
     screen.copy.blendAlpha = 1 / (n + 1);
     renderer.autoClear = n === 0;
     renderer.setRenderTarget(this.film);
@@ -730,6 +765,7 @@ export class CubeScene {
     const { renderer, screen } = this;
     screen.quad.material = screen.develop;
     screen.develop.uniforms.uFrame.value = this.film.texture;
+    screen.develop.uniforms.uPart.value = this.detail;
     renderer.setRenderTarget(null);
     renderer.render(screen.scene, screen.camera);
   }
@@ -742,6 +778,8 @@ export class CubeScene {
   /** Average one more frame into the picture now showing. Call it on the frames after a `render` for as long as `unfinished`. */
   refine(): void {
     if (this.disposed || !this.unfinished) return;
+    // it has come to rest: start over at full sharpness
+    if (this.detail < 1) this.useDetail(1);
     this.expose();
     this.develop();
   }
@@ -749,7 +787,10 @@ export class CubeScene {
   /** Apply a state and draw one frame. */
   render(state: CubeSceneState): void {
     if (this.disposed || !this.width) return;
-    this.watchFrameRate();
+    const moving = this.watchFrameRate();
+    const plan = QUALITY[this.quality].moving[this.step];
+    const detail = moving ? plan.detail : 1;
+    if (detail !== this.detail) this.useDetail(detail);
     if (state.look) this.setLook(state.look);
     this.setFaceLetters(!!state.faceLetters);
     this.setFacelets(state.facelets.length === 54 ? state.facelets : this.lastFacelets || state.facelets, state.stickerFills);
@@ -773,7 +814,7 @@ export class CubeScene {
 
     const turning = state.turning;
     const pxPerUnit = this.frame.height / (2 * Math.tan((FOV * Math.PI) / 360) * this.camera.position.length());
-    const moments = turning && state.motionBlur ? exposures(turning.turn, turning.progress, turning.turnMs, pxPerUnit, QUALITY[this.quality].blur * this.effort) : [turning?.progress ?? 0];
+    const moments = turning && state.motionBlur ? exposures(turning.turn, turning.progress, turning.turnMs, pxPerUnit, plan.moments) : [turning?.progress ?? 0];
     this.exposed = 0;
     for (const p of moments) {
       this.pose(turning, p, jig);
