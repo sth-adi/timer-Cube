@@ -15,6 +15,7 @@ import {
   type RGB,
 } from "./cardLayout";
 import type { CardTheme } from "./cardTheme";
+import { stripBars } from "@/lib/turnstrip/turnStrip";
 
 /** Canvas drawing pieces shared by the stats card and the DNA cards: one look, written once. */
 
@@ -403,6 +404,40 @@ export function phasePanel(card: Card, b: Box, phases: PhaseShare[], formatMs: (
     const labelW = s.w + 2;
     caps(card, s.label, sx, barY + barH + 30, labelW, { px: labelPx, color: rgba(theme.fg, 0.9), weight: 650 });
     fitText(ctx, valueOf(i), sx, barY + barH + 56, labelW, { maxPx: valuePx, minPx: valuePx, family: theme.fontSans, weight: 600, color: rgba(theme.muted, 1) });
+  });
+}
+
+export interface CardTurns {
+  timesMs: readonly number[];
+  totalMs: number;
+  /** How long cross, F2L, OLL and PLL each took. */
+  stepsMs: readonly number[];
+}
+
+/** A panel with one solve drawn as the app's turn strip and its four step times underneath. */
+export function turnsPanel(card: Card, b: Box, turns: CardTurns, title: string, formatMs: (ms: number) => string): void {
+  const { ctx, theme } = card;
+  panel(card, b, 28);
+  const padX = 30;
+  const w = b.w - padX * 2;
+  caps(card, title, b.x + padX, b.y + 36, w, { px: 22 });
+  const tints: RGB[] = [theme.accent, theme.cyan, theme.warning, theme.success];
+  const barW = 7;
+  const tall = 50;
+  for (const bar of stripBars(turns.timesMs, turns.totalMs, turns.stepsMs, Math.round(w / 12))) {
+    const h = Math.max(barW, bar.level * tall);
+    ctx.fillStyle = rgba(tints[bar.step], 1);
+    roundRectPath(ctx, { x: b.x + padX + bar.at * w - barW / 2, y: b.y + 50 + (tall - h) / 2, w: barW, h }, barW / 2);
+    ctx.fill();
+  }
+  const colW = w / 4;
+  ["Cross", "F2L", "OLL", "PLL"].forEach((name, i) => {
+    const x = b.x + padX + colW * i;
+    ctx.fillStyle = rgba(tints[i], 1);
+    ctx.beginPath();
+    ctx.arc(x + 5, b.y + 126, 5, 0, Math.PI * 2);
+    ctx.fill();
+    fitText(ctx, `${name} ${formatMs(turns.stepsMs[i])}`, x + 18, b.y + 133, colW - 26, { maxPx: 21, minPx: 13, family: theme.fontSans, weight: 600, color: rgba(theme.fg, 0.9) });
   });
 }
 

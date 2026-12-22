@@ -8,6 +8,7 @@ import { PHASE_LABELS, type PhaseCount } from "@/lib/store/settingsStore";
 import { useStatsSolves } from "@/hooks/useStatsSolves";
 import { comparableTime, computePhaseSplits, computeSessionStats } from "@/lib/stats/stats";
 import { displayUsername } from "@/lib/auth/username";
+import { solveSummary } from "@/lib/analysis/solveFilter";
 import { renderShareCard, canvasToBlob } from "@/lib/share/shareCard";
 
 export function ShareCardButton() {
@@ -27,11 +28,15 @@ export function ShareCardButton() {
       // Oldest first, so the trend reads left to right; a DNF is Infinity here and a gap on the card.
       const recent = [...solves].sort((a, b) => a.date - b.date).slice(-40).map(comparableTime);
       const split = computePhaseSplits(solves, (n) => PHASE_LABELS[n as PhaseCount] ?? []);
+      // The best single as a turn strip, when it has its turns recorded (a +2 is left to the phase bar: its strip would not add up to the time shown).
+      const best = solves.find((s) => s.penalty === "none" && comparableTime(s) === stats.best);
+      const steps = best?.moveTimestamps ? solveSummary(best)?.steps : undefined;
       const canvas = await renderShareCard({
         sessionName,
         stats,
         recent,
         phases: split?.phases.map((p) => ({ label: p.label, share: p.share, meanMs: p.meanMs })),
+        bestTurns: best?.moveTimestamps && steps ? { timesMs: best.moveTimestamps, totalMs: best.timeMs, stepsMs: steps } : undefined,
         username: user ? displayUsername(user) : null,
       });
       const blob = await canvasToBlob(canvas);

@@ -23,7 +23,8 @@ import { XrayTeaser } from "@/components/xray/XrayTeaser";
 import { InstantReplaySheet } from "@/components/analysis/InstantReplaySheet";
 import { ReconstructionCard } from "./ReconstructionCard";
 import { SolveActionBar } from "./SolveActionBar";
-import { TimeWonLostCard } from "./TimeWonLostCard";
+import { TurnTimeline } from "@/components/turnstrip/TurnStrip";
+import { solveSummary } from "@/lib/analysis/solveFilter";
 import { formatResult, formatTime } from "@/lib/utils/time";
 import { solveFinalMs, type Solve } from "@/types";
 import { cn } from "@/lib/utils/cn";
@@ -59,6 +60,8 @@ export function SolveRecapSheet({ solve, onClose, onMore }: { solve: Solve; onCl
   const habits = useMistakeHabits(others);
   const stepMistakes = useMemo(() => (b && mistakes ? mistakesByRow(b.rows, mistakes.mistakes) : null), [b, mistakes]);
   const inspection = useMemo(() => (b ? inspectionReport(b.frameScramble, frameTokens, times) : null), [b, frameTokens, times]);
+
+  const steps = useMemo(() => solveSummary(solve)?.steps ?? null, [solve]);
 
   const final = solveFinalMs(solve);
   const turns = b?.moves.length ?? 0;
@@ -105,6 +108,8 @@ export function SolveRecapSheet({ solve, onClose, onMore }: { solve: Solve; onCl
           </p>
         ) : (
           <>
+            {report?.headline && <p className="text-pretty text-[15px] font-medium leading-snug text-foreground">{report.headline}</p>}
+            {steps && <TurnTimeline timesMs={times} totalMs={b.totalMs} stepsMs={steps} />}
             <div className="flex gap-2">
               <button type="button" onClick={() => setReplay(true)} className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-2 text-sm font-semibold text-accent-fg">
                 <Play size={14} /> Replay
@@ -113,8 +118,7 @@ export function SolveRecapSheet({ solve, onClose, onMore }: { solve: Solve; onCl
                 <Wand2 size={14} /> Analyze
               </button>
             </div>
-            <PostSolveTable rows={b.rows} scramble={b.frameScramble} moves={b.frameMoves} baseline={baseline} crossFace={b.crossFace} executions={b.executions} />
-            {report && <TimeWonLostCard report={report} />}
+            <PostSolveTable rows={b.rows} scramble={b.frameScramble} moves={b.frameMoves} baseline={baseline} crossFace={b.crossFace} executions={b.executions} report={report} />
             {recon && <ReconstructionCard recon={recon} stepMistakes={stepMistakes} />}
             {mistakes && <MistakeRadarCard report={mistakes} totalMs={b.totalMs} habits={habits} />}
             {inspection && <InspectionGradeCard report={inspection} />}

@@ -38,6 +38,7 @@ import { useNavigationStore, type PendingTrainerNav } from "@/lib/store/navigati
 import { useSettingsStore, type TimerMode } from "@/lib/store/settingsStore";
 import { isModalOpen } from "@/lib/store/modalBus";
 import { getFxPhase } from "@/lib/fx/fxBus";
+import "@/styles/turnstrip.css";
 import { cn } from "@/lib/utils/cn";
 import { usePresence, useTabMotion } from "@/components/motion";
 import "@/styles/motion.css";
@@ -86,6 +87,8 @@ function HomeInner() {
   // A finished smart-cube solve's recap is long; on a phone the scramble strip, event pills and mode toggle
   // above it would leave only a small pane to scroll it in, so they step aside until the recap is dismissed.
   const smartRecapOpen = useSmartCubeStore((s) => !s.armed && !s.recording && s.solvedAtMs !== null && s.startedAtMs !== null);
+  // While a smart-cube solve runs, only the time and the cube stay: everything above them fades out but keeps its room.
+  const smartLive = useSmartCubeStore((s) => s.recording) && timerMode === "smartcube" && tab === "timer";
   const setTimerMode = useSettingsStore((s) => s.setTimerMode);
   const [pendingTrainerNav, setPendingTrainerNav] = useState<PendingTrainerNav | null>(null);
 
@@ -194,10 +197,11 @@ function HomeInner() {
     <>
       <AppBootstrap />
       <AppBackground />
+      <div className="solve-wash" aria-hidden="true" />
       <PBToast />
       <AchievementToast />
       <div className="relative flex h-dvh flex-col overflow-hidden">
-        <header className="flex shrink-0 items-center justify-between px-3 py-2">
+        <header className="solve-quiet flex shrink-0 items-center justify-between px-3 py-2" data-quiet={smartLive} inert={smartLive}>
           <SessionSwitcher />
 
           <div className="fx-pill hidden items-center gap-1 rounded-md bg-bg-panel-2 p-1 lg:flex">
@@ -270,7 +274,7 @@ function HomeInner() {
         <SyncedSessionNotice />
         <SaveErrorBanner />
 
-        <div className={cn("shrink-0", tab === "timer" ? "block" : "hidden", "lg:block", timerMode === "smartcube" && smartRecapOpen && "max-lg:hidden")}>
+        <div data-quiet={smartLive} inert={smartLive} className={cn("solve-quiet shrink-0", tab === "timer" ? "block" : "hidden", "lg:block", timerMode === "smartcube" && smartRecapOpen && "max-lg:hidden")}>
           <ScrambleBar className="mt-1" />
           <EventTagSelector />
           <div className="mt-0.5 flex justify-center gap-1">

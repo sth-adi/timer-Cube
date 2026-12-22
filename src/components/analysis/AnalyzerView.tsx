@@ -63,9 +63,7 @@ export function AnalyzerView() {
       <div className="card rounded-xl p-3">
         <h2 className="mb-2 text-base font-semibold text-foreground">Solve analyzer</h2>
         <p className="mb-3 text-xs leading-relaxed text-muted">
-          Type the moves you actually made. The analyzer replays them on a virtual cube, works out where each
-          phase started and ended, then solves every phase again from the position you were in, so you can see
-          exactly where the moves went.
+          Type the moves you made to see what each step cost and a shorter way through it.
         </p>
 
         <label className="mb-1 block text-[11px] font-medium text-muted-2">Scramble</label>

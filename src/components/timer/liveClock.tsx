@@ -1,13 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { liveElapsedMs } from "@/components/timer/liveClockMath";
-import { rollingTps } from "@/lib/analysis/tps";
-import { LiveTps } from "@/components/timer/LiveTps";
-import { predictSolveTime } from "@/lib/analysis/prediction";
-import { paceFromRatio, resetPerformanceAura, setPerformanceAura } from "@/lib/store/performanceAuraBus";
-import { normalSolves } from "@/lib/stats/stats";
-import type { EventTag, Solve } from "@/types";
 
 /**
  * The live clock of a smart-cube solve, split out of SmartCubeTimer so a frame re-renders only the
@@ -73,83 +67,4 @@ export function LiveElapsed({
 }) {
   const nowMs = useFrameNow(active);
   return <>{children(liveElapsedMs(nowMs, startedAtMs, lastMoveMs), nowMs)}</>;
-}
-
-/**
- * "N moves · X TPS — solve the cube to stop", live. Re-renders every frame on its own so the
- * speedometer slides with the clock instead of only updating when a move arrives. Each number sits
- * in a slot of its own width (tabular figures, right-aligned), so the line never reflows as the
- * count passes 9 or your hands start and stop; the instruction is the quietest part of it.
- */
-export function LiveMoveLine({ timestamps }: { timestamps: readonly number[] }) {
-  const nowMs = useFrameNow(true);
-  // How fast your hands are moving *right now*, not the whole-solve average: it slides with the
-  // clock rather than sitting in fixed one-second buckets from the start.
-  const liveTps = nowMs > 0 ? rollingTps(timestamps, nowMs) : null;
-  return (
-    <p className="live-readout flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 text-xs text-muted">
-      <span className="whitespace-nowrap">
-        <span className="inline-block min-w-[2ch] text-right font-semibold text-foreground/85">{timestamps.length}</span> moves
-      </span>
-      <span aria-hidden className="text-muted-2/70">
-        ·
-      </span>
-      <LiveTps tps={liveTps} />
-      <span className="text-muted-2">solve the cube to stop</span>
-    </p>
-  );
-}
-
-/**
- * Feeds the ambient background's live pace cue (see AuroraBackground.tsx), the same signal
- * TimerView's keyboard solves already drive, so a live smart-cube attempt gets the same
- * running-ahead/behind atmosphere. Renders nothing; its per-frame write is the only reason it ticks.
- *
- * The target is the predictive model for this exact scramble, falling back to the plain PB, and is
- * frozen the instant recording starts (same reasoning as GhostPaceBar's own target).
- */
-export function LiveAura({
-  recording,
-  startedAtMs,
-  lastMoveMs,
-  scramble,
-  sessionSolves,
-  eventPbMs,
-  pendingEvent,
-}: {
-  recording: boolean;
-  startedAtMs: number | null;
-  lastMoveMs: number;
-  scramble: string;
-  sessionSolves: Solve[];
-  eventPbMs: number | null;
-  pendingEvent: EventTag | null;
-}) {
-  const elapsedMs = useLiveElapsedMs(recording, startedAtMs, lastMoveMs);
-  const targetRef = useRef<number | null>(null);
-  const prevRecordingRef = useRef(recording);
-
-  useEffect(() => {
-    if (recording && !prevRecordingRef.current) {
-      // The predictive model is trained on ordinary 2-handed solves only, so it's only a fair
-      // target when this attempt is one too: for a tagged event, eventPbMs (that event's own
-      // best) is the right target outright, not a fallback behind an unrelated 2-handed estimate.
-      const prediction = pendingEvent === null && scramble ? predictSolveTime(normalSolves(sessionSolves), scramble) : null;
-      targetRef.current = (prediction?.skill?.useful ? prediction.predictedMs : null) ?? eventPbMs ?? null;
-    }
-    if (!recording) {
-      targetRef.current = null;
-      resetPerformanceAura();
-    }
-    prevRecordingRef.current = recording;
-  }, [recording, scramble, sessionSolves, eventPbMs, pendingEvent]);
-
-  useEffect(() => {
-    if (!recording || targetRef.current === null) return;
-    setPerformanceAura(paceFromRatio(elapsedMs, targetRef.current));
-  }, [elapsedMs, recording]);
-
-  useEffect(() => () => resetPerformanceAura(), []);
-
-  return null;
 }

@@ -52,21 +52,24 @@ function useFinishMoment(finalMs: number | null, priorBestMs: number | null): vo
 }
 
 /**
- * The top of the recap, under the big time: how it compared with your session best, then the
- * ribbon and the four split chips (passed in, so this stays layout only). Fixed text height, so a
+ * The top of the recap, under the big time: how it compared with your session best, then where
+ * the time went in one sentence, then the turn timeline (passed in, so this stays layout only). Fixed text height, so a
  * delta that changes when the saved solve lands doesn't move anything. It fades up under the
- * digits; a new session best gets a gold capsule with one glint, and gold splits in the children
- * (marked data-gold) get theirs, all from styles/moments.css.
+ * digits; a new session best gets a gold capsule with one glint (styles/moments.css).
  */
-export function RecapHero({ finalMs, priorBestMs, children }: { finalMs: number | null; priorBestMs: number | null; children: ReactNode }) {
+export function RecapHero({ finalMs, priorBestMs, headline, children }: { finalMs: number | null; priorBestMs: number | null; /** Where the time went, in a sentence. Null until the solve is saved, or without enough history. */ headline: string | null; children: ReactNode }) {
   const delta = bestDelta(finalMs, priorBestMs);
   const fresh = finalMs !== null && priorBestMs !== null && finalMs < priorBestMs;
   const tone = fresh ? "best" : delta.tone === "best" ? "equal" : delta.tone;
   useFinishMoment(finalMs, priorBestMs);
   return (
-    <section className="recap-hero flex w-full flex-col items-center gap-2.5" aria-label="Solve result" data-testid="recap-hero">
+    <section className="recap-hero flex w-full flex-col items-center gap-3 px-1" aria-label="Solve result" data-testid="recap-hero">
       <p className={cn("recap-delta", fresh && "moment-glint")} data-tone={tone} data-testid="recap-delta" aria-live="polite">
         {delta.text}
+      </p>
+      {/* Two lines are held from the start, so the sentence landing a moment later moves nothing. */}
+      <p className="min-h-11 max-w-sm text-balance text-center text-[15px] font-medium leading-snug text-foreground" data-testid="recap-headline">
+        {headline}
       </p>
       {children}
     </section>

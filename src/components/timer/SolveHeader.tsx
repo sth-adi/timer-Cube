@@ -128,6 +128,15 @@ export function SolveHeader({
     return () => window.removeEventListener("keydown", onKey);
   }, [confirming]);
 
+  // The clock is running: nothing here but a cube warning, if there is one. "Abort solve" comes first, then Disconnect.
+  if (statusDot !== undefined) {
+    return (
+      <div className="flex min-h-4 items-center justify-center" data-testid="solve-header" data-compact>
+        {statusDot}
+      </div>
+    );
+  }
+
   if (inFlight) {
     return (
       <div className="relative flex min-h-4 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-success [&>*]:whitespace-nowrap" data-testid="solve-header" data-compact>
@@ -172,7 +181,6 @@ export function SolveHeader({
             >
               Disconnect
             </button>
-            {statusDot}
           </>
         )}
       </div>

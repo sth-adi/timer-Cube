@@ -93,7 +93,6 @@ function Sparkline({ values }: { values: readonly number[] }) {
 function SmartSteps({ report }: { report: StepStatsReport }) {
   const { steps, sampleSize, sittings } = report;
   // The step where looking costs you the most, called out below the rows.
-  const lookiest = [...steps].filter((s) => s.label !== "Cross").sort((a, b) => b.lookMs - a.lookMs)[0];
   return (
     <div className="card rounded-xl p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -162,17 +161,11 @@ function SmartSteps({ report }: { report: StepStatsReport }) {
         })}
       </div>
 
-      <p className="mt-3 text-[11px] leading-relaxed text-muted-2">
-        {lookiest && lookiest.lookMs >= 300 && (
-          <>
-            You spend {formatTime(lookiest.lookMs)} looking before you start turning in {lookiest.label === "F2L" ? "F2L (across its four pairs)" : lookiest.label}, {Math.round((lookiest.lookMs / lookiest.meanMs) * 100)}% of the step.{" "}
-          </>
-        )}
-        {sittings
-          ? `“vs last” is this sitting's ${sittings.current} solves against the ${sittings.previous} of your previous one.`
-          : "Mean, ao12 (your latest 12) and best at each step."}{" "}
-        The little line is that step&apos;s time across your recent solves.
-      </p>
+      {sittings && (
+        <p className="mt-3 text-[11px] leading-relaxed text-muted-2">
+          {`“vs last” is this sitting's ${sittings.current} solves against the ${sittings.previous} of your previous one.`}
+        </p>
+      )}
     </div>
   );
 }

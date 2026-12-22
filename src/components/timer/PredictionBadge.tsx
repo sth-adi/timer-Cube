@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { Sparkles } from "lucide-react";
 import { useSessionStore } from "@/lib/store/sessionStore";
 import { useScrambleStore } from "@/lib/store/scrambleStore";
 import { normalSolves, solvesForEvent } from "@/lib/stats/stats";
 import { useSolvePrediction } from "@/lib/prediction/useSolvePrediction";
-import { warmMilestoneCache } from "@/lib/analysis/liveProjection";
 import { formatTime } from "@/lib/utils/time";
 
 /**
@@ -32,10 +31,6 @@ export function PredictionBadge() {
   );
   // Trained off the main thread and cached by history; shows the last result until a new one lands.
   const prediction = useSolvePrediction(trainingSolves, scramble);
-
-  // This badge is up while you scramble, i.e. before a solve starts — idle time to work out the
-  // milestone times LiveProjection builds its model from, so its first mount mid-solve replays nothing.
-  useEffect(() => warmMilestoneCache(trainingSolves), [trainingSolves]);
 
   // Only shown once the model has beaten "your recent average" on your own
   // later solves — otherwise the number says nothing about this scramble.

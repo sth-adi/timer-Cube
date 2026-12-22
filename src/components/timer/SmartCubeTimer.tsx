@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Bluetooth, BluetoothOff, Check, ChevronDown, Radio, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
+import { Bluetooth, BluetoothOff, Check, ChevronDown, Radio, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useSmartCubeStore, getGyroLog, type SmartCubeMove } from "@/lib/store/smartCubeStore";
 import { calibrationFor, useGyroStore } from "@/lib/store/gyroStore";
@@ -50,12 +50,10 @@ import { ScrambleGuidePanel } from "@/components/smartcube/ScrambleGuidePanel";
 import { PredictionBadge } from "@/components/timer/PredictionBadge";
 import { PHASE_TINTS } from "@/components/stats/phaseTints";
 import { ScrambleNet } from "@/components/scramble/ScrambleNet";
-import { LiveProjection } from "./LiveProjection";
 import { LiveSessionCoach } from "./LiveSessionCoach";
 import { LiveCubeMimic, preloadCubeViewer } from "@/components/timer/LiveCubeMimic";
-import { GhostPaceBar } from "@/components/timer/GhostPaceBar";
 import { PostSolveActions } from "@/components/timer/PostSolveActions";
-import { LiveAura, LiveElapsed, LiveMoveLine } from "@/components/timer/liveClock";
+import { LiveElapsed } from "@/components/timer/liveClock";
 import { liveElapsedMs } from "@/components/timer/liveClockMath";
 import { StatusBanners, StatusDot, LOW_BATTERY_PERCENT, type BannerState } from "@/components/timer/StatusBanners";
 import { assembleSolveSave, guardedStep, halvesFor, inspectionPenaltyFor, solveSaveExtras, type PhaseBoundaries } from "@/components/timer/smartCubeSave";
@@ -63,17 +61,14 @@ import { TimerStage } from "@/components/timer/TimerStage";
 import { useFxPhase } from "@/lib/fx/useFxPhase";
 import { fxImpact, type FxPhase } from "@/lib/fx/fxBus";
 import { PostSolveTable } from "@/components/timer/PostSolveTable";
-import { PostSolveCoachCard } from "@/components/timer/PostSolveCoachCard";
 import { InstantReplaySheet } from "@/components/analysis/InstantReplaySheet";
 import { formatTime } from "@/lib/utils/time";
 import { averageTps, computeTpsBuckets, peakTps } from "@/lib/analysis/tps";
-import { consistencyScore } from "@/lib/analysis/cadence";
 import { buildPostSolveRows } from "@/lib/analysis/postSolveTable";
 import { computeSessionStats, normalSolves, solvesForEvent } from "@/lib/stats/stats";
-import { avg, metricsFor, sd } from "@/lib/analytics/solveMetrics";
-import { PAUSE_MS } from "@/lib/analytics/pause";
-import { buildPostSolveBaseline, paceFor, type PostSolveBaseline } from "@/lib/analysis/postSolveBaseline";
-import { buildPhaseBests, deltaToBest, findGolds } from "@/lib/analysis/phaseBests";
+import { metricsFor } from "@/lib/analytics/solveMetrics";
+import { buildPostSolveBaseline } from "@/lib/analysis/postSolveBaseline";
+import { buildPhaseBests, deltaToBest } from "@/lib/analysis/phaseBests";
 import { playInspectionBeep, playSolveChime, primeAudio } from "@/lib/utils/sound";
 import { EVENT_TAGS, solveFinalMs } from "@/types";
 import { useHeartRateStore } from "@/lib/store/heartRateStore";
@@ -83,13 +78,11 @@ import { solveBreakdown } from "@/lib/analysis/solveBreakdown";
 import { reconstruction as writeReconstruction } from "@/lib/analysis/reconText";
 import { pbSolveRows, timeWonLost } from "@/lib/analysis/timeWonLost";
 import { ReconstructionCard } from "@/components/recap/ReconstructionCard";
-import { TimeWonLostCard } from "@/components/recap/TimeWonLostCard";
-import { TimeWonLostSkeleton } from "@/components/recap/RecapSkeleton";
 import { cn } from "@/lib/utils/cn";
 import { PHASE_LABELS_4 } from "@/components/timer/phaseRibbonMath";
-import { PhaseRibbon } from "@/components/timer/PhaseRibbon";
+import { TurnTimeline } from "@/components/turnstrip/TurnStrip";
+import { useSolveStep } from "@/hooks/useSolveStep";
 import { LiveDigits } from "@/components/timer/LiveDigits";
-import { CaseBadges } from "@/components/timer/CaseBadges";
 import { SolveHeader } from "@/components/timer/SolveHeader";
 import { DroppedSolveView } from "@/components/timer/DisconnectBanner";
 import { LiveInspectionDigits, LiveInspectionRing, LiveInspectionTicks } from "@/components/timer/LiveInspection";
@@ -119,9 +112,6 @@ const RECAP_FIDGET_GRACE_MS = 1500;
 const RECAP_DISMISS_TURNS = 2;
 const RECAP_BAR = "lg:col-start-1 lg:row-start-3";
 const RECAP_DETAILS = "lg:col-span-2 lg:row-start-4 lg:flex lg:flex-col lg:gap-4";
-
-/** Below this many qualifying turning gaps, a solve's rhythm isn't a meaningful sample — matches cadence.ts's own MIN_GAPS. */
-const MIN_CADENCE_GAPS = 12;
 
 /** Stable empties for the post-solve values, so a solve in progress doesn't rebuild them on every move. */
 const NO_NUMBERS: number[] = [];
@@ -153,96 +143,6 @@ function phaseForMs(ms: number, boundaries: PhaseBoundaries | null): number {
   if (boundaries.f2l !== null && ms < boundaries.f2l) return 1;
   if (boundaries.oll !== null && ms < boundaries.oll) return 2;
   return 3;
-}
-
-/** Cubeast-style running phase breakdown: finished phases show their time, the current one counts up live. */
-function PhaseSplitsRow({
-  durations,
-  currentPhaseIndex,
-  liveCurrentMs,
-  baseline,
-  f2lPairCount,
-  hideTimes,
-  bests,
-  skips,
-}: {
-  durations: (number | null)[];
-  currentPhaseIndex: number;
-  liveCurrentMs: number | null;
-  /** Your usual time per phase: a finished phase reads green when it was one of your good ones, amber when slow. */
-  baseline?: PostSolveBaseline | null;
-  /** How many of the 4 F2L pairs are in so far — shown next to the F2L chip once at least one has landed. */
-  f2lPairCount?: number;
-  /** Masks every duration (and the pace/overdue judgments that depend on one) behind a placeholder — the live half of Settings' "hide time while solving". */
-  hideTimes?: boolean;
-  /** Your best-ever time per phase, for gold splits and the delta next to each finished one. */
-  bests?: readonly (number | null)[];
-  /** Phases the scramble skipped — never golds, never compared. */
-  skips?: readonly boolean[];
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-center gap-1.5">
-      {PHASE_LABELS_4.map((label, i) => {
-        const delta = hideTimes ? null : deltaToBest(durations[i], bests?.[i], skips?.[i]);
-        const gold = delta !== null && delta < 0;
-        const done = durations[i];
-        const isCurrent = i === currentPhaseIndex;
-        const pace = hideTimes ? null : paceFor(done, baseline?.phases[i] ?? null);
-        // Already past your usual for this phase while it's still running: worth knowing now.
-        const overdue = !hideTimes && isCurrent && liveCurrentMs !== null && (baseline?.phases[i]?.medianMs ?? Infinity) * 1.3 < liveCurrentMs;
-        return (
-          <span
-            key={label}
-            className={cn(
-              "rounded-md px-2.5 py-1 text-[11px] font-medium tabular-nums",
-              isCurrent
-                ? overdue
-                  ? "bg-warning/15 text-warning"
-                  : "bg-accent-soft text-accent"
-                : done !== null
-                  ? gold
-                    ? "bg-warning/20 text-warning ring-1 ring-warning/60"
-                    : cn("bg-bg-panel-2", pace === "fast" ? "text-success" : pace === "slow" ? "text-warning" : "text-muted")
-                  : "bg-bg-panel-2 text-muted-2",
-            )}
-            data-gold={gold || undefined}
-          >
-            {gold ? "★ " : ""}
-            {label}
-            {i === 1 && f2lPairCount ? ` ${Math.min(f2lPairCount, 4)}/4` : ""}{" "}
-            {hideTimes ? "·" : done !== null ? formatTime(done) : isCurrent && liveCurrentMs !== null ? formatTime(liveCurrentMs) : "—"}
-            {delta !== null && (
-              <span className={cn("ml-1 text-[10px] font-normal", gold ? "text-warning" : "text-muted")}>
-                {delta < 0 ? "−" : "+"}
-                {(Math.abs(delta) / 1000).toFixed(2)}
-              </span>
-            )}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-const PHASE_NAMES = ["Cross", "F2L", "OLL", "PLL"] as const;
-
-/** After a solve: the phases that set a new best, and how far this solve sat from your sum of bests. */
-function GoldSummary({ golds, sumOfBestMs, totalMs }: { golds: { phase: 0 | 1 | 2 | 3; underBy: number }[]; sumOfBestMs: number | null; totalMs: number }) {
-  if (golds.length === 0 && sumOfBestMs === null) return null;
-  return (
-    <div className="flex flex-col items-center gap-0.5 text-[11px]" data-testid="gold-summary">
-      {golds.map((g) => (
-        <span key={g.phase} className="font-semibold text-warning">
-          ★ New best {PHASE_NAMES[g.phase]}, {(g.underBy / 1000).toFixed(2)}s under your old one
-        </span>
-      ))}
-      {sumOfBestMs !== null && (
-        <span className="text-muted" title="Your best-ever Cross, F2L, OLL and PLL added together, a solve you've proven you can do, just never all at once">
-          Sum of bests {formatTime(sumOfBestMs)} · this solve {totalMs <= sumOfBestMs ? "beat it" : `${((totalMs - sumOfBestMs) / 1000).toFixed(2)}s off`}
-        </span>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -379,6 +279,7 @@ export function SmartCubeTimer() {
   const summarizeHeartRate = useHeartRateStore((s) => s.summarize);
   const requestAnalysis = useAnalysisStore((s) => s.requestAnalysis);
   const soundEnabled = useSettingsStore((s) => s.soundEnabled);
+  const liveCoachEnabled = useSettingsStore((s) => s.liveCoachEnabled);
   const hideTimeWhileSolving = useSettingsStore((s) => s.hideTimeWhileSolving);
   const timerStyle = useSettingsStore((s) => s.timerStyle);
   const voiceCoach = useSettingsStore((s) => s.voiceCoach);
@@ -486,32 +387,17 @@ export function SmartCubeTimer() {
   }, [cubeSettling]);
   const lastMoveMs = moves[moves.length - 1]?.timeStampMs ?? startedAtMs ?? 0;
   // The final time, once there is one. While the solve runs its clock is NOT held here: the
-  // per-frame time lives in the small <LiveElapsed>/<LiveMoveLine>/<LiveAura> children
+  // per-frame time lives in the small <LiveElapsed> child
   // (see liveClock.tsx), so a frame re-renders those and not this whole screen.
   const elapsedMs = finished ? solvedAtMs! - startedAtMs! : 0;
 
   // Everything below that reads the finished solve (turn speed, steadiness, reconstruction,
   // analysis) is computed only once it IS finished, not rebuilt on every move of a solve in progress.
-  // (While recording, the move timestamps are built once per move for the live TPS in <LiveMoveLine>.)
-  const timestamps = useMemo(() => (finished || recording ? moves.map((m) => m.timeStampMs) : NO_NUMBERS), [moves, finished, recording]);
-  const solvedTimestamps = finished ? timestamps : NO_NUMBERS;
+  const solvedTimestamps = useMemo(() => (finished ? moves.map((m) => m.timeStampMs) : NO_NUMBERS), [moves, finished]);
   const buckets = useMemo(() => computeTpsBuckets(solvedTimestamps), [solvedTimestamps]);
   const avgTps = useMemo(() => averageTps(solvedTimestamps), [solvedTimestamps]);
   const peakBucketTps = useMemo(() => peakTps(buckets), [buckets]);
   const maxBucket = Math.max(1, peakBucketTps);
-  // How *steady* the turning was, independent of how fast — the same
-  // gap-based coefficient-of-variation score cadence.ts uses for past
-  // solves, computed live off this solve's own timestamps so it's ready the
-  // instant the solve finishes rather than waiting on a saved-solve replay.
-  const turnConsistency = useMemo(() => {
-    const gaps: number[] = [];
-    for (let i = 1; i < solvedTimestamps.length; i++) {
-      const g = solvedTimestamps[i] - solvedTimestamps[i - 1];
-      if (g > 0 && g < PAUSE_MS) gaps.push(g);
-    }
-    if (gaps.length < MIN_CADENCE_GAPS) return null;
-    return consistencyScore(avg(gaps), sd(gaps));
-  }, [solvedTimestamps]);
 
   // Cross/F2L/OLL/PLL boundaries, detected live off the cube's own state as
   // it happens (see smartCubeStore) — always available the instant each
@@ -530,9 +416,8 @@ export function SmartCubeTimer() {
   );
   const durations = boundaries ? phaseDurations(boundaries) : [null, null, null, null];
   const currentPhaseIndex = durations.findIndex((d) => d === null);
-  const priorBoundaryMs =
-    boundaries && currentPhaseIndex > 0 ? ([boundaries.cross, boundaries.f2l, boundaries.oll][currentPhaseIndex - 1] ?? 0) : 0;
-  const f2lPairCount = f2lPairAtMs.filter((t) => t !== null).length;
+  // Drives the live background: the colour of the step being solved, and nothing else to read.
+  useSolveStep(recording && currentPhaseIndex >= 0 ? currentPhaseIndex : null);
 
   // The Cubeast-style post-solve table: one row per phase with its case,
   // total time, and the recognition/execution split within it — see
@@ -565,40 +450,11 @@ export function SmartCubeTimer() {
   // up (it stays up until you scramble again) would retroactively judge
   // the solve you already did against the wrong event's history.
   const effectivePendingEvent = finished ? pendingEventAtStart : pendingEvent;
-
-  // This session's own mean/best for whichever event this attempt is
-  // tagged as — 2-handed by default, or that event's own history when one
-  // of OH/feet/BLD is selected, so the ghost target, the aura, and the
-  // post-solve coach card's "compared to your usual pace" framing all judge
-  // an event solve against its own kind instead of an unrelated 2-handed
-  // baseline (or, previously, nothing at all for the ghost target/aura).
-  // Read whether or not this exact solve has landed in `sessionSolves` yet
-  // (the store refetches asynchronously after recordSolve, and these only
-  // need an approximate framing, not a stat that must exclude this solve to
-  // the millisecond).
-  const eventSessionStats = useMemo(
-    () => computeSessionStats(effectivePendingEvent === null ? normalSolves(sessionSolves) : solvesForEvent(sessionSolves, effectivePendingEvent)),
-    [effectivePendingEvent, sessionSolves],
-  );
-  const eventPbMs = eventSessionStats.best;
-
-  // Live regrip tally: how many whole-cube rotations GyroTwin's own
-  // RotationTracker has named so far this attempt — a real technique signal
-  // (fewer regrips usually means a smoother solve), fed straight off the
-  // same detector already driving GyroTwin's own live "y"/"x'" pop badge, no
-  // separate tracking. Reset the instant a fresh attempt arms.
-  const [regripCount, setRegripCount] = useState(0);
-  const prevArmedForRegripRef = useRef(armed);
-  useEffect(() => {
-    if (armed && !prevArmedForRegripRef.current) setRegripCount(0);
-    prevArmedForRegripRef.current = armed;
-  }, [armed]);
-
   // "5.20s" means nothing on its own — this reads it against your own history
   // for the post-solve table (see postSolveBaseline.ts). All-time, not just
   // this session: a fairer, less noisy reference than a handful of solves
   // since you last opened the app. Scoped to this attempt's own event, same
-  // convention as eventSessionStats above — an OH solve's phase pacing
+  // convention as effectivePendingEvent above — an OH solve's phase pacing
   // shouldn't be graded against a 2-handed median (buildPostSolveBaseline
   // already requires MIN_SOLVES of its own before showing anything, so a
   // thin event history hides the pace coloring rather than showing a
@@ -628,7 +484,9 @@ export function SmartCubeTimer() {
       setReservedBanners(bannersNow);
     }
   }
-  const phaseSkips = useMemo(() => [false, false, ollCaseName === "OLL skip", pllCaseName === "PLL skip"], [ollCaseName, pllCaseName]);
+  // The steps that beat your best ever for them. One the scramble skipped is never a best.
+  const skipped = [false, false, ollCaseName === "OLL skip", pllCaseName === "PLL skip"];
+  const goldSteps = durations.map((ms, i) => (deltaToBest(ms, frozenBests.bests?.[i], skipped[i]) ?? 0) < 0);
 
   // Shared by "Full 3D analysis", "View reconstruction", and the auto-save
   // effect below — computed once here rather than re-derived at each call site.
@@ -820,11 +678,6 @@ export function SmartCubeTimer() {
     const others = savedSolve ? sessionSolves.filter((x) => x.id !== savedSolve.id) : sessionSolves;
     return computeSessionStats(effectivePendingEvent === null ? normalSolves(others) : solvesForEvent(others, effectivePendingEvent)).best;
   }, [finished, savedSolve, sessionSolves, effectivePendingEvent]);
-  // The solve is on its way to the history (recap captured, no row yet, nothing has failed): the cards built from the saved row show a placeholder meanwhile.
-  const saveFailed = useSessionStore((s) => s.saveError !== null);
-  // Only when the card will actually appear: it needs a usual pace to compare against, so a first solve (no history) shows no placeholder to take away again.
-  const hasUsualPace = postSolveBaseline?.segments.some((seg) => seg !== null) ?? false;
-  const savingNow = finished && finishedScramble !== "" && savedSolveId === null && !savedSolve && !saveFailed && !correctedDuringSolve && postSolveRows.length > 0 && hasUsualPace;
   const savedBreakdown = useMemo(() => (savedSolve ? solveBreakdown(savedSolve) : null), [savedSolve]);
   const timeReport = useMemo(() => {
     if (!savedBreakdown || !savedSolve) return null;
@@ -1136,7 +989,7 @@ export function SmartCubeTimer() {
               ? `You disconnected${movesInto || " during your solve"}, that solve wasn't saved. Reconnect and start the scramble again.`
               : reconnect
                 ? "The Bluetooth link dropped, keep the cube close and awake (turn a face) and it'll be picked straight back up."
-                : "A GAN, GiiKER, GoCube, QiYi, or MoYu (including MHC and the WCU-series AI cubes) times and records solves straight from your physical turns, no spacebar, and the reconstruction is captured automatically, case names and all."}
+                : "Works with GAN, GiiKER, GoCube, QiYi and MoYu cubes. Your first turn starts the clock and the solved cube stops it."}
         </p>
         <ConnectControls label={dropped ? "Reconnect smart cube" : "Connect smart cube"} />
         {error && (
@@ -1146,9 +999,7 @@ export function SmartCubeTimer() {
         )}
         {!dropped && !reconnect && (
           <p className="max-w-xs text-[11px] text-muted">
-            Connect it in any state: GAN, Giiker, GoCube, QiYi and MoYu&apos;s AI cubes report where every piece is. (A
-            MoYu MHC can&apos;t, connect that one solved.) Then just scramble: matching the target scramble starts
-            inspection automatically.
+            A MoYu MHC has to be solved when you connect it. The others can be in any state.
           </p>
         )}
       </div>
@@ -1173,15 +1024,6 @@ export function SmartCubeTimer() {
   return (
     <div className={cn("flex w-full max-w-md flex-1 flex-col items-center gap-2.5 py-1 sm:gap-4 sm:py-2", solveLive && LIVE_ROOT, finished && RECAP_ROOT)}>
       <LiveInspectionRing active={armed && !recording && flow.phase === "inspecting"} startedAtMs={flow.inspectionStartedAtMs} fallbackMs={flow.inspectionRemainingMs} />
-      <LiveAura
-        recording={recording}
-        startedAtMs={startedAtMs}
-        lastMoveMs={lastMoveMs}
-        scramble={scramble}
-        sessionSolves={sessionSolves}
-        eventPbMs={eventPbMs}
-        pendingEvent={pendingEventAtStart}
-      />
       <div className={cn("contents", finished && RECAP_TOP)}>
         <SolveHeader
           name={nickname ?? deviceName}
@@ -1256,18 +1098,6 @@ export function SmartCubeTimer() {
 
           {armed && !recording && flow.phase === "inspecting" && <LiveInspectionTicks startedAtMs={flow.inspectionStartedAtMs} fallbackMs={flow.inspectionRemainingMs} penalty={flow.pendingPenalty} />}
 
-          {/* Always mounted (not just while recording/finished) so its own idle→running transition detection, the same instant-of-liftoff logic the keyboard timer uses, actually fires; mounting it fresh already inside "running" would miss it. */}
-          <LiveElapsed active={recording} startedAtMs={startedAtMs} lastMoveMs={lastMoveMs}>
-            {(liveMs) => (
-              <GhostPaceBar
-                phase={recording ? "running" : finished ? "stopped" : "idle"}
-                elapsedMs={recording ? liveMs : elapsedMs}
-                pbMs={eventPbMs}
-                hideTimes={hideTimeWhileSolving && recording}
-              />
-            )}
-          </LiveElapsed>
-
           {/* Right under the time once a solve is done: +2 / DNF / Note / Delete, as on the keyboard timer. A mis-scramble or fumbled stop is one tap from gone. */}
           {finished && finishedScramble && (
             <PostSolveActions
@@ -1284,34 +1114,6 @@ export function SmartCubeTimer() {
               Solve aborted, nothing was saved
             </p>
           )}
-
-          {recording && (
-            <button
-              type="button"
-              onClick={() => stopSolve("discard")}
-              className="flex min-h-10 items-center gap-1.5 rounded-md bg-danger/15 px-4 text-xs font-semibold text-danger transition-colors hover:bg-danger/25 active:bg-danger/25"
-              title="Throw this solve away: the time isn't saved and the next scramble comes up. The phone's Back button does the same."
-              data-testid="abort-solve"
-            >
-              <X size={13} /> Abort solve
-            </button>
-          )}
-
-          {recording && (
-            <LiveElapsed active startedAtMs={startedAtMs} lastMoveMs={lastMoveMs}>
-              {(liveMs) => (
-                <PhaseRibbon
-                  durations={durations}
-                  currentPhaseIndex={currentPhaseIndex}
-                  liveCurrentMs={currentPhaseIndex >= 0 ? liveMs - priorBoundaryMs : null}
-                  baseline={postSolveBaseline}
-                  bests={frozenBests.bests}
-                  f2lPairCount={f2lPairCount}
-                  gold={PHASE_LABELS_4.map((_, i) => !(hideTimeWhileSolving && recording) && (deltaToBest(durations[i], frozenBests.bests?.[i], phaseSkips?.[i]) ?? 0) < 0)}
-                />
-              )}
-            </LiveElapsed>
-          )}
         </div>
 
         {/*
@@ -1324,25 +1126,16 @@ export function SmartCubeTimer() {
         <div
           key="mimic"
           className={cn(
-            gyroActive ? (solveLive ? "relative" : "") : "card h-40 w-full max-w-[13rem] overflow-hidden rounded-lg",
-            solveLive ? LIVE_CUBE : cubeSettling ? "cube-settle pointer-events-none !absolute" : "pointer-events-none invisible !absolute",
+            gyroActive ? (solveLive ? "relative" : "") : "h-56 w-full max-w-[17rem] overflow-hidden",
+            solveLive ? cn("mt-4", LIVE_CUBE) : cubeSettling ? "cube-settle pointer-events-none !absolute" : "pointer-events-none invisible !absolute",
           )}
           data-testid={gyroActive ? undefined : "live-mimic"}
         >
           {gyroActive ? (
             // navLocked: no link in here may navigate away with the clock running.
-            <GyroTwin size={84} showControls={false} navLocked onRotation={() => solveLive && setRegripCount((c) => c + 1)} />
+            <GyroTwin size={112} showControls={false} navLocked />
           ) : (
             <LiveCubeMimic scramble={scramble} moves={solveLive ? moves : NO_MOVES} idle={!solveLive} className="h-full w-full" />
-          )}
-          {gyroActive && solveLive && regripCount > 0 && (
-            <span
-              className="absolute right-0 top-0 whitespace-nowrap rounded-md bg-bg-elevated px-2 py-1 text-[11px] font-medium leading-none text-foreground ring-1 ring-border-strong"
-              data-testid="regrip-badge"
-              title="Whole-cube rotations so far this attempt, fewer usually means a smoother solve"
-            >
-              {regripCount} regrip{regripCount === 1 ? "" : "s"}
-            </span>
           )}
         </div>
 
@@ -1364,20 +1157,18 @@ export function SmartCubeTimer() {
           )}
           {recording && (
             <div className="flex flex-col items-center gap-1.5">
-              {/* The clock child: the move count and the live TPS (the delimited block inside it) re-render each frame on their own. */}
-              <LiveMoveLine timestamps={timestamps} />
               {correctedDuringSolve && (
                 <p className="text-[11px] text-warning" title="A turn went unreported over Bluetooth and was corrected from the cube's own state report, the time still stands, and when you finish the app works out where the missing turn went so the recap can still be built">
                   A turn was lost over Bluetooth, the time stands; the recap is rebuilt when you finish
                 </p>
               )}
-              {/* Throwing the solve away is "Abort solve" above; this is only for a cube that IS solved while the app missed a turn. 40px+ targets: it is tapped mid-solve with a cube in the other hand. */}
+              {/* "Still running?" is only for a cube that IS solved while the app missed a turn. 40px+ targets: it is tapped mid-solve with a cube in the other hand. */}
               {stopOpen ? (
                 <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  <button type="button" onClick={() => stopSolve("solved")} className="flex min-h-10 items-center rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg" title="The cube is solved but the app missed a turn" data-testid="stop-solved">
+                  <button type="button" onClick={() => stopSolve("solved")} className="flex min-h-11 items-center rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg" title="The cube is solved but the app missed a turn" data-testid="stop-solved">
                     It&apos;s solved, save {formatTime(lastMoveMs - (startedAtMs ?? lastMoveMs))}
                   </button>
-                  <button type="button" onClick={() => stopSolve("dnf")} className="flex min-h-10 items-center rounded-md bg-bg-panel-2 px-4 text-xs font-semibold text-foreground" data-testid="stop-dnf">
+                  <button type="button" onClick={() => stopSolve("dnf")} className="flex min-h-11 items-center rounded-md bg-bg-panel-2 px-4 text-xs font-semibold text-foreground" data-testid="stop-dnf">
                     Save as DNF
                   </button>
                   <button type="button" onClick={() => setStopOpen(false)} className="flex min-h-10 items-center px-3 text-xs text-muted" data-testid="stop-keep-going">
@@ -1385,75 +1176,44 @@ export function SmartCubeTimer() {
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setStopOpen(true)}
-                  className="flex min-h-10 items-center rounded-md px-3 text-xs text-muted underline-offset-2 hover:text-foreground hover:underline"
-                  title="The cube is solved but the clock kept running, save the time as it stands, or as a DNF"
-                  data-testid="stop-solve"
-                >
-                  Cube solved but still running?
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-x-2">
+                  <button
+                    type="button"
+                    onClick={() => stopSolve("discard")}
+                    className="flex min-h-11 items-center rounded-md px-3 text-xs font-medium text-muted hover:text-danger active:text-danger"
+                    title="Throw this solve away: the time isn't saved and the next scramble comes up. The phone's Back button does the same."
+                    data-testid="abort-solve"
+                  >
+                    Abort solve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStopOpen(true)}
+                    className="flex min-h-11 items-center rounded-md px-3 text-xs text-muted hover:text-foreground"
+                    title="The cube is solved but the clock kept running, save the time as it stands, or as a DNF"
+                    data-testid="stop-solve"
+                  >
+                    Still running?
+                  </button>
+                </div>
               )}
-              <LiveElapsed active startedAtMs={startedAtMs} lastMoveMs={lastMoveMs}>
-                {(liveMs) => (
-                  <>
-                    <PhaseSplitsRow
-                      durations={durations}
-                      currentPhaseIndex={currentPhaseIndex}
-                      liveCurrentMs={currentPhaseIndex >= 0 ? liveMs - priorBoundaryMs : null}
-                      baseline={postSolveBaseline}
-                      f2lPairCount={f2lPairCount}
-                      hideTimes={hideTimeWhileSolving && recording}
-                      bests={frozenBests.bests}
-                      skips={phaseSkips}
-                    />
-                    <LiveProjection finished={false} finalMs={liveMs} scramble={scramble} pendingEvent={pendingEventAtStart} />
-                  </>
-                )}
-              </LiveElapsed>
               {pacer.enabled && <PaceChip calls={pacer.calls} targets={pacer.targets} />}
-              <CaseBadges ollCaseName={ollCaseName} pllCaseName={pllCaseName} />
             </div>
           )}
         </div>
 
         {finished && (
           <>
-            <RecapHero finalMs={savedSolve ? solveFinalMs(savedSolve) : elapsedMs} priorBestMs={priorBestMs}>
-              <PhaseRibbon
-                entrance
-                durations={durations}
-                currentPhaseIndex={currentPhaseIndex}
-                liveCurrentMs={null}
-                baseline={postSolveBaseline}
-                bests={frozenBests.bests}
-                f2lPairCount={f2lPairCount}
-                gold={PHASE_LABELS_4.map((_, i) => (deltaToBest(durations[i], frozenBests.bests?.[i], phaseSkips[i]) ?? 0) < 0)}
-              />
-              <PhaseSplitsRow
-                durations={durations}
-                currentPhaseIndex={currentPhaseIndex}
-                liveCurrentMs={null}
-                baseline={postSolveBaseline}
-                f2lPairCount={f2lPairCount}
-                bests={frozenBests.bests}
-                skips={phaseSkips}
-              />
+            <RecapHero finalMs={savedSolve ? solveFinalMs(savedSolve) : elapsedMs} priorBestMs={priorBestMs} headline={timeReport?.headline ?? null}>
+              <TurnTimeline entrance timesMs={moveTimestampsRel} totalMs={elapsedMs} stepsMs={durations} gold={goldSteps} />
             </RecapHero>
 
-            <LiveProjection finished finalMs={elapsedMs} scramble={finishedScramble} pendingEvent={savedSolve?.event ?? pendingEventAtStart} />
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted">
               {crossFace && crossFace !== "U" && <span>{CROSS_FACE_COLOR[crossFace]} cross</span>}
-              <span>{moves.length} moves</span>
+              <span>{moves.length} turns</span>
               {avgTps !== null && (
                 <span>
-                  {avgTps.toFixed(2)} TPS{peakBucketTps > avgTps && <span className="text-muted"> (peak {peakBucketTps.toFixed(1)})</span>}
-                </span>
-              )}
-              {turnConsistency !== null && (
-                <span title="How evenly spaced your turns were, independent of speed, a smooth stream scores higher than the same pace in bursts">
-                  {turnConsistency}% steady
+                  {avgTps.toFixed(2)} TPS
                 </span>
               )}
               {/* A plain status, not a control: +2 / DNF / Note / Delete live in the actions under the time. */}
@@ -1464,8 +1224,6 @@ export function SmartCubeTimer() {
               )}
             </div>
 
-            <GoldSummary golds={findGolds(durations, frozenBests.bests, phaseSkips)} sumOfBestMs={frozenBests.sumOfBestMs} totalMs={elapsedMs} />
-
             <RecapNotices turnLoss={recap?.turnLoss} learnedSolveDate={savedSolveExists ? (lastSolve?.date ?? null) : null} />
           </>
         )}
@@ -1473,17 +1231,7 @@ export function SmartCubeTimer() {
 
       {finished && (
         <div className={cn("contents", RECAP_RIGHT)}>
-          <PostSolveTable rows={postSolveRows} scramble={analysisScramble} moves={analysisMoves} baseline={postSolveBaseline} crossFace={frameFace} executions={executions} />
-
-          {timeReport ? <TimeWonLostCard report={timeReport} /> : savingNow && <TimeWonLostSkeleton steps={postSolveRows.length} />}
-
-          <PostSolveCoachCard
-            rows={postSolveRows}
-            totalMs={elapsedMs}
-            tps={avgTps}
-            sessionMeanMs={eventSessionStats.mean}
-            isNewPB={eventSessionStats.best !== null && elapsedMs <= eventSessionStats.best}
-          />
+          <PostSolveTable rows={postSolveRows} scramble={analysisScramble} moves={analysisMoves} baseline={postSolveBaseline} crossFace={frameFace} executions={executions} report={timeReport} />
         </div>
       )}
 
@@ -1601,7 +1349,7 @@ export function SmartCubeTimer() {
           {readyMoment && <ConnectedMoment name={nickname ?? deviceName} batterySupported={batterySupported} batteryLevel={batteryLevel} onDone={endReadyMoment} />}
           {finished && (
             <p className="border-t border-border pt-3 text-[11px] font-medium text-muted">
-              Next scramble, turn the cube to start it and this recap clears
+              Next scramble
             </p>
           )}
           {scramble && !finished && (
@@ -1628,7 +1376,7 @@ export function SmartCubeTimer() {
                 </button>
               )}
               <div className="flex items-center gap-3 text-[11px] text-muted">
-                <span>Inspection starts automatically once it matches.</span>
+                {sessionSolves.length === 0 && <span>Inspection starts by itself once it matches.</span>}
                 <button
                   type="button"
                   onClick={() => setVoiceScramble(!voiceScramble)}
@@ -1655,8 +1403,8 @@ export function SmartCubeTimer() {
               Gyro uncalibrated, calibrate in Lab
             </Link>
           )}
-          {cubeGesturesOn && <GestureHint />}
-          <SessionStrip />
+          {cubeGesturesOn && sessionSolves.length === 0 && <GestureHint />}
+          <SessionStrip targets={!liveCoachEnabled} />
           <LiveSessionCoach />
         </div>
       )}

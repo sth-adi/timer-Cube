@@ -14,6 +14,7 @@ import { Cube } from "@/lib/cube-engine/engine";
 import { CaseIcon } from "@/components/algorithms/CaseIcon";
 import { F2lCaseIcon } from "@/components/algorithms/F2lCaseIcon";
 import { formatTime } from "@/lib/utils/time";
+import type { TimeReport } from "@/lib/analysis/timeWonLost";
 import { paceFor, type PostSolveBaseline } from "@/lib/analysis/postSolveBaseline";
 import { cn } from "@/lib/utils/cn";
 import { CROSS_FACE_HEX, type CrossFace } from "@/lib/smartcube/crossFrame";
@@ -266,6 +267,7 @@ export function PostSolveTable({
   baseline,
   crossFace = "U",
   executions = [],
+  report = null,
 }: {
   rows: PostSolvePhaseRow[];
   /** Scramble and moves in the analysis frame (cross on white) — see crossFrame.ts. */
@@ -275,6 +277,8 @@ export function PostSolveTable({
   crossFace?: CrossFace;
   /** This solve's OLL/PLL executions (see algMicroscope), to name the algorithm under each. */
   executions?: readonly AlgExecution[];
+  /** Each step against the same step of your fastest solve, said when a row is opened. */
+  report?: TimeReport | null;
 }) {
   const seen = useMyAlgsStore((s) => s.seen);
   const allSolves = useSessionStore((s) => s.allSolves);
@@ -333,8 +337,8 @@ export function PostSolveTable({
           const delta = row.totalMs !== null && seg && seg.medianMs > 0 ? row.totalMs - seg.medianMs : null;
           const showDelta = delta !== null && Math.abs(delta) >= 50;
           const isOpen = open.has(row.label);
+          const vsBest = report?.steps.find((x) => x.label === row.label)?.vsPb ?? null;
           const detailId = `pst-${i}`;
-          const hasDetail = !!exec || row.label === "Cross" || !!caseLink || !!caseName;
           return (
             <div key={row.label} className="rc-row">
               <button
@@ -366,21 +370,14 @@ export function PostSolveTable({
                       />
                     )}
                   </span>
-                  <span className="rc-meta">
-                    {turns !== null && turns > 0 && <span className="whitespace-nowrap">{TURNS(turns)}</span>}
-                    {row.recognitionMs !== null && row.executionMs !== null && (
-                      <>
-                        <span className="whitespace-nowrap">look {secs(row.recognitionMs)}</span>
-                        <span className="whitespace-nowrap">turn {secs(row.executionMs)}</span>
-                      </>
-                    )}
-                    {note && (
+                  {note && (
+                    <span className="rc-meta">
                       <span className="rc-chip" data-tone={note.tone}>
                         {note.tone === "good" ? <Check size={11} aria-hidden="true" strokeWidth={3} /> : <TriangleAlert size={11} aria-hidden="true" />}
                         {note.text}
                       </span>
-                    )}
-                  </span>
+                    </span>
+                  )}
                 </span>
                 <span
                   id={`${detailId}-time`}
@@ -394,6 +391,15 @@ export function PostSolveTable({
               </button>
               <Collapse open={isOpen} id={detailId}>
                 <div className="rc-detail">
+                  <span className="rc-detail-line">
+                    {[
+                      turns ? TURNS(turns) : null,
+                      row.recognitionMs !== null && row.executionMs !== null && row.recognitionMs > 0 ? `${secs(row.recognitionMs)}s looking, ${secs(row.executionMs)}s turning` : null,
+                      vsBest !== null ? (Math.abs(vsBest) < 50 ? "same as in your fastest solve" : `${secs(Math.abs(vsBest))}s ${vsBest > 0 ? "slower" : "faster"} than in your fastest solve`) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                   {caseLink && caseName && (
                     <button type="button" onClick={() => router.push(`/cases?case=${encodeURIComponent(caseLink.key)}&group=${caseLink.group}`)} className="rc-link text-left" title={`See every time you've had ${caseName}`}>
                       {caseName} · every time you&apos;ve had it
@@ -405,7 +411,6 @@ export function PostSolveTable({
                   {row.label === "Cross" && <CrossAdvisorLine report={crossAdvisor} />}
                   {f2lKey && f2lTurns !== null && <F2lEfficiencyLine turns={f2lTurns} stat={f2lStat} />}
                   {caseLink && row.recognitionMs !== null && <RecognitionLine pausedMs={row.recognitionMs} stat={recogStat} />}
-                  {!hasDetail && <span className="rc-detail-line">Nothing more to say about this one.</span>}
                 </div>
               </Collapse>
             </div>

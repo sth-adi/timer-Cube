@@ -10,7 +10,6 @@ const GAMES = [
   {
     href: "/vault",
     name: "Cube vault",
-    hook: "Your cube is the password.",
     body: "Twist it into any state and seal a message with it. The link only opens when someone's cube reaches that exact state, 43 quintillion to choose from.",
     Art: VaultArt,
     needs: "Any cube",
@@ -18,7 +17,6 @@ const GAMES = [
   {
     href: "/maze",
     name: "Tilt maze",
-    hook: "Your cube is the board.",
     body: "Tilt it to roll a marble through a labyrinth. Turn a face to open the gate of its color, for a few seconds.",
     Art: MazeArt,
     needs: "Gyro cube or phone tilt",
@@ -26,7 +24,6 @@ const GAMES = [
   {
     href: "/twistris",
     name: "Twistris",
-    hook: "Your cube is the controller.",
     body: "Falling blocks. R slides right, L slides left, U spins, F slams.",
     Art: TwistrisArt,
     needs: "Any cube",
@@ -34,7 +31,6 @@ const GAMES = [
   {
     href: "/portraits",
     name: "Solve portraits",
-    hook: "Your solves are art.",
     body: "Every solve you've done, drawn as a small piece of art, then draw live with your turns.",
     Art: PortraitArt,
     needs: "Your solve history",
@@ -42,7 +38,6 @@ const GAMES = [
   {
     href: "/wake",
     name: "Wake solve",
-    hook: "Your cube is the snooze button.",
     body: "An alarm that won't stop until you scramble your cube and solve it.",
     Art: WakeArt,
     needs: "Any cube",
@@ -50,7 +45,6 @@ const GAMES = [
   {
     href: "/echo",
     name: "Echo",
-    hook: "Your cube is the memory test.",
     body: "Watch a run of turns, play it back from memory, and it adds one more each round. One wrong turn ends it.",
     Art: EchoArt,
     needs: "Any cube",
@@ -58,7 +52,6 @@ const GAMES = [
   {
     href: "/golf",
     name: "Cube golf",
-    hook: "Your cube is the course.",
     body: "Scramble a few turns, then solve it in as few as you can. Par is the shortest solution that exists, worked out exactly, and revealed after every hole.",
     Art: GolfArt,
     needs: "Any cube",
@@ -85,7 +78,7 @@ export default function PlayHub() {
         <header className="flex flex-col gap-2 pt-2">
           <h1 className="play-title text-[56px] sm:text-[72px]">Play</h1>
           <p className="max-w-md text-pretty text-[14px] leading-snug text-[var(--play-dim)]">
-            Seven things your smart cube was never meant to do. No cube handy? Each one also works with the keyboard or the on-screen pad.
+            No cube handy? They all work with the keyboard or the on-screen pad too.
           </p>
         </header>
         <Link
@@ -102,7 +95,6 @@ export default function PlayHub() {
               </h2>
               <ArrowUpRight size={18} strokeWidth={1.75} className="text-[var(--play-dim)] transition-colors group-hover:text-[var(--play-accent)]" />
             </div>
-            <p className="text-[15px] font-semibold leading-tight text-balance text-[var(--play-ink)]">{LEAD.hook}</p>
             <p className="text-pretty text-[13px] leading-snug text-[var(--play-dim)]">{LEAD.body}</p>
             <span className="mt-1 self-start text-[12px] font-medium text-[var(--play-dim)]">{LEAD.needs}</span>
           </div>
@@ -118,7 +110,6 @@ export default function PlayHub() {
                   <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--play-ink)]">
                     {g.name}
                   </h2>
-                  <p className="text-[14px] font-medium leading-tight text-[var(--play-ink)]">{g.hook}</p>
                   <p className="text-pretty text-[13px] leading-snug text-[var(--play-dim)]">{g.body}</p>
                   <span className="mt-0.5 text-[12px] font-medium text-[var(--play-dim)]">{g.needs}</span>
                 </div>

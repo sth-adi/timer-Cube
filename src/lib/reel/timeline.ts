@@ -1,3 +1,4 @@
+import { crossFaceOf, toCrossFrame } from "@/lib/smartcube/crossFrame";
 import { newCube, type CubeJSInstance } from "@/lib/cube-engine/engine";
 import { bottomLayerSolved, f2lPairSolved, orientationSolved } from "@/lib/solvers/oll";
 import { recognizeOll, recognizePll, toLibraryFrame } from "@/lib/analysis/recognize";
@@ -135,12 +136,19 @@ export function buildReelTimeline(
   const cube = newCube();
   if (scramble.trim()) cube.move(scramble);
   const facelets = [cube.asString()];
-  const states: CubeJSInstance[] = [];
   for (const m of moves) {
     cube.move(m);
     facelets.push(cube.asString());
-    states.push(cube.clone());
   }
+  // The milestones below look for a cross on white, so a solve built on another colour is replayed relabelled for them.
+  const crossFace = crossFaceOf(scramble, moves) ?? "U";
+  const framed = newCube();
+  const framedScramble = toCrossFrame(scramble.split(/\s+/).filter(Boolean), crossFace).join(" ");
+  if (framedScramble) framed.move(framedScramble);
+  const states: CubeJSInstance[] = toCrossFrame(moves, crossFace).map((m) => {
+    framed.move(m);
+    return framed.clone();
+  });
   const times = moves.map((_, i) => timesMs[i] ?? 0);
   const turnMs = times.map((t, i) => Math.max(40, Math.min(MAX_TURN_MS, i === 0 ? MAX_TURN_MS : t - times[i - 1])));
   const end = totalMs ?? times[times.length - 1] ?? 0;

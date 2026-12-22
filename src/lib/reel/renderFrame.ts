@@ -1,3 +1,4 @@
+import { barSpread, turnLevels } from "@/lib/turnstrip/turnStrip";
 import { reelViewInto } from "./camera";
 import { drawCube, drawGroundShadow } from "./cube3d";
 import { CUBE_LAYER_PX, drawCubeLayer } from "./cubeLayer";
@@ -66,6 +67,10 @@ const BAR_W = REEL_W - SAFE_X * 2;
 const BAR_Y = 1270;
 const BAR_H = 16;
 const SEG_GAP = 8;
+/** The pacing strip's rounded bars (the app's turn strip): each one's width, the room it takes, and the tallest one. */
+const WAVE_W = 7;
+const WAVE_STEP = 12;
+const WAVE_H = 44;
 const SEG_MIN_W = 118;
 const LABEL_Y = 1320;
 const SPLIT_Y = 1352;
@@ -77,6 +82,13 @@ const TICKER_GAP = 124;
 interface Bar {
   segs: PacingSegment[];
   slots: PacingSlot[];
+  wave: WaveBar[][];
+}
+interface WaveBar {
+  /** From the strip's left edge. */
+  x: number;
+  atMs: number;
+  h: number;
 }
 const bars = new WeakMap<ReelTimeline, Bar>();
 /** The pacing bar's geometry for a timeline — worked out once, not per frame. */
@@ -84,7 +96,15 @@ function barFor(tl: ReelTimeline): Bar {
   let b = bars.get(tl);
   if (!b) {
     const segs = pacingSegments(tl.phases, tl.totalMs);
-    b = { segs, slots: layoutPacing(segs, BAR_W, SEG_GAP, SEG_MIN_W) };
+    const slots = layoutPacing(segs, BAR_W, SEG_GAP, SEG_MIN_W);
+    // Every slot is filled edge to edge with its own whole number of bars.
+    const placed = segs.map((g, i) => {
+      const n = Math.max(1, Math.round(slots[i].w / WAVE_STEP));
+      return Array.from({ length: n }, (_, k) => ({ x: slots[i].x + ((k + 0.5) / n) * slots[i].w, atMs: g.startMs + ((k + 0.5) / n) * (g.endMs - g.startMs) }));
+    });
+    const levels = turnLevels(tl.timesMs, placed.flat().map((p) => p.atMs), barSpread((tl.totalMs * WAVE_STEP) / BAR_W));
+    let k = 0;
+    b = { segs, slots, wave: placed.map((row) => row.map((p) => ({ ...p, h: Math.max(WAVE_W, levels[k++] * WAVE_H) }))) };
     bars.set(tl, b);
   }
   return b;
@@ -132,7 +152,7 @@ export function renderReelFrame(ctx: CanvasRenderingContext2D, tl: ReelTimeline,
 export function renderReelDesign(ctx: CanvasRenderingContext2D, tl: ReelTimeline, t: number, style: ReelStyle): void {
   const F = fontsFor(style.sans, style.mono);
   const { accent } = style;
-  const { segs, slots } = barFor(tl);
+  const { segs, slots, wave } = barFor(tl);
   const introMs = style.introMs ?? INTRO_MS;
   const staged = style.hook ?? true;
   const ip = introProgress(t, introMs);
@@ -308,7 +328,7 @@ export function renderReelDesign(ctx: CanvasRenderingContext2D, tl: ReelTimeline
   }
 
   // ── Pacing bar: phase colours, a playhead, and each split popping in as its phase finishes.
-  drawPacing(ctx, segs, slots, clampT, t < 0, finished, F.label, F.split, outroK);
+  drawPacing(ctx, wave, segs, slots, clampT, t < 0, finished, F.label, F.split, outroK);
 
   // ── Watermark, outside the square-crop safe area.
   if (style.credit) {
@@ -354,6 +374,7 @@ function drawTicker(ctx: CanvasRenderingContext2D, tl: ReelTimeline, t: number, 
 
 function drawPacing(
   ctx: CanvasRenderingContext2D,
+  wave: readonly (readonly WaveBar[])[],
   segs: readonly PacingSegment[],
   slots: readonly PacingSlot[],
   t: number,
@@ -371,23 +392,12 @@ function drawPacing(
     const x = BAR_X + s.x;
     const hue = PHASE_HUES[g.hue];
     const done = finished || (!intro && t >= g.endMs);
-    // The track, then the part of it the clock has reached.
-    roundRectPath(ctx, x, BAR_Y, s.w, BAR_H, BAR_H / 2);
-    ctx.fillStyle = withAlpha(hue, 0.22);
-    ctx.fill();
-    const f = intro ? 0 : done ? 1 : clamp01((t - g.startMs) / Math.max(1, g.endMs - g.startMs));
-    if (f > 0) {
-      roundRectPath(ctx, x, BAR_Y, Math.max(BAR_H, s.w * f), BAR_H, BAR_H / 2);
-      ctx.fillStyle = hue;
+    // Tall where the turns came fast, a dot where they stopped: dim until the clock reaches it.
+    const dim = withAlpha(hue, 0.28);
+    for (const w of wave[i]) {
+      ctx.fillStyle = !intro && (finished || w.atMs <= t) ? hue : dim;
+      roundRectPath(ctx, BAR_X + w.x - WAVE_W / 2, BAR_Y + (BAR_H - w.h) / 2, WAVE_W, w.h, WAVE_W / 2);
       ctx.fill();
-    }
-    // A notch where each F2L pair landed.
-    if (g.ticks.length) {
-      ctx.fillStyle = "rgba(12,10,23,0.7)";
-      for (const tk of g.ticks) {
-        const tx = x + s.w * ((tk - g.startMs) / Math.max(1, g.endMs - g.startMs));
-        ctx.fillRect(tx - 1.5, BAR_Y + 3, 3, BAR_H - 6);
-      }
     }
     // Name under the bar: lit for the stretch being solved, soft for the ones behind and ahead.
     ctx.font = labelFont;
@@ -409,17 +419,17 @@ function drawPacing(
       ctx.globalAlpha = prevAlpha;
     }
   }
-  // The playhead: a short bright pill, with a soft halo, riding the bar.
+  // The playhead: a short bright pill, with a soft halo, riding the strip.
   const hx = BAR_X + playheadX(segs, slots, intro ? 0 : t);
   const fade = 1 - outroK;
   if (fade > 0) {
     const prevAlpha = ctx.globalAlpha;
     ctx.globalAlpha = prevAlpha * fade * 0.22;
-    roundRectPath(ctx, hx - 9, BAR_Y - 14, 18, BAR_H + 28, 9);
+    roundRectPath(ctx, hx - 9, BAR_Y - 20, 18, BAR_H + 40, 9);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.globalAlpha = prevAlpha * fade;
-    roundRectPath(ctx, hx - 3, BAR_Y - 11, 6, BAR_H + 22, 3);
+    roundRectPath(ctx, hx - 3, BAR_Y - 17, 6, BAR_H + 34, 3);
     ctx.fill();
     ctx.globalAlpha = prevAlpha;
   }

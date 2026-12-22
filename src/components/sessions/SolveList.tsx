@@ -17,8 +17,7 @@ import { solveFinalMs } from "@/types";
 import { Check, CheckSquare, Heart, Link2, ListChecks, Loader2, MessageSquare, Plus, Square, Trash2, TriangleAlert, Wand2, X } from "lucide-react";
 import { hasBreakdown } from "@/lib/analysis/solveBreakdown";
 import { solveSummary, type SolveSummary } from "@/lib/analysis/solveFilter";
-import { CROSS_FACE_COLOR, CROSS_FACE_HEX } from "@/lib/smartcube/crossFrame";
-import { PHASE_TINTS } from "@/components/stats/phaseTints";
+import { TurnStrip } from "@/components/turnstrip/TurnStrip";
 import { SolveRecapSheet } from "@/components/recap/SolveRecapSheet";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import { skeletonWidth } from "@/components/ui/skeletonWidths";
@@ -61,7 +60,7 @@ const SolveRow = memo(function SolveRow({
   index: number;
   isBest: boolean;
   isWorst: boolean;
-  /** Show the smart-cube step bar and cases under the time. */
+  /** The full list's row: last-layer cases, the mistake mark and delete, on top of the turn strip. */
   detailed: boolean;
   /** In select mode a tap ticks the row instead of opening it. */
   selectMode: boolean;
@@ -77,7 +76,7 @@ const SolveRow = memo(function SolveRow({
   const [open, setOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState(solve.comment ?? "");
-  const summary = useMemo(() => (detailed ? solveSummary(solve) : null), [detailed, solve]);
+  const summary = useMemo(() => solveSummary(solve), [solve]);
 
   const cyclePenalty = (p: Penalty) => setPenalty(solve.id, p === solve.penalty ? "none" : p);
   const saveComment = () => {
@@ -101,7 +100,7 @@ const SolveRow = memo(function SolveRow({
           onClick={() => (selectMode ? onToggle?.(solve.id) : smart ? setRecapOpen(true) : setOpen((o) => !o))}
           aria-pressed={selectMode ? ticked : undefined}
           className={cn(
-            "flex min-h-11 min-w-0 flex-1 items-center justify-between rounded-md px-2 py-0.5 text-sm transition-colors active:bg-bg-panel-2 lg:min-h-0 lg:py-2.5 [@media(hover:hover)]:hover:bg-bg-panel-2",
+            "flex min-h-14 min-w-0 flex-1 items-center justify-between rounded-md px-2 py-1 text-sm transition-colors active:bg-bg-panel-2 lg:min-h-0 lg:py-2.5 [@media(hover:hover)]:hover:bg-bg-panel-2",
             isBest && "text-success",
             isWorst && "text-danger",
             selectMode && ticked && "bg-accent-soft",
@@ -111,9 +110,9 @@ const SolveRow = memo(function SolveRow({
             (ticked ? <CheckSquare size={15} strokeWidth={1.75} className="mr-1.5 shrink-0 text-accent" /> : <Square size={15} strokeWidth={1.75} className="mr-1.5 shrink-0 text-muted-2" />)}
           <span className="w-7 shrink-0 text-right text-xs text-muted-2 tabular-timer">{index}</span>
           <span className="tabular-timer ml-3 w-[4.5rem] shrink-0 text-left font-medium">{formatResult(solveFinalMs(solve), solve.penalty)}</span>
-          {summary ? <StepStrip summary={summary} /> : <span className="flex-1" />}
-          {solve.reconstruction && <Wand2 size={14} strokeWidth={1.75} className="mr-1 shrink-0 text-accent" role="img" aria-label="Reconstruction saved" />}
-          {summary?.hasMistake && <TriangleAlert size={14} strokeWidth={1.75} className="mr-1 shrink-0 text-warning" role="img" aria-label="Mistake flagged" />}
+          {summary ? <SolveStrip solve={solve} summary={summary} cases={detailed} /> : <span className="flex-1" />}
+          {solve.reconstruction && !summary && <Wand2 size={14} strokeWidth={1.75} className="mr-1 shrink-0 text-accent" role="img" aria-label="Reconstruction saved" />}
+          {detailed && summary?.hasMistake && <TriangleAlert size={14} strokeWidth={1.75} className="mr-1 shrink-0 text-warning" role="img" aria-label="Mistake flagged" />}
           {solve.comment && <MessageSquare size={14} strokeWidth={1.75} className="mr-1 shrink-0 text-muted-2" role="img" aria-label="Has a note" />}
         </button>
         {detailed && !selectMode && (
@@ -270,31 +269,21 @@ const SolveRow = memo(function SolveRow({
 });
 
 /**
- * A smart-cube solve at a glance: its four steps as one bar (cross, F2L,
- * OLL, PLL, each as wide as the time it took) and the last-layer cases.
+ * A smart-cube solve at a glance: how fast the turning went from start to finish, coloured by step, with the
+ * last-layer cases under it in the full list.
  */
-function StepStrip({ summary }: { summary: SolveSummary }) {
-  const total = summary.steps.reduce((a, b) => a + b, 0) || 1;
+function SolveStrip({ solve, summary, cases }: { solve: Solve; summary: SolveSummary; cases: boolean }) {
   const names = ["Cross", "F2L", "OLL", "PLL"];
-  const cases = [summary.oll, summary.pll].filter(Boolean).join(" · ");
+  const lastLayer = [summary.oll, summary.pll].filter(Boolean).join(" · ");
   return (
-    <span className="ml-1 flex min-w-0 flex-1 items-center gap-2" title={summary.steps.map((ms, i) => `${names[i]} ${formatTime(ms)}`).join(" · ")}>
-      <span className="flex h-1.5 w-16 shrink-0 gap-px overflow-hidden rounded-sm bg-bg-panel-2 sm:w-24" aria-hidden>
-        {summary.steps.map((ms, i) => (
-          <span key={i} className={PHASE_TINTS[i]} style={{ width: `${(ms / total) * 100}%` }} />
-        ))}
-      </span>
-      {summary.crossFace !== "U" && (
-        <span
-          className="h-2 w-2 shrink-0 rounded-[2px] ring-1 ring-border"
-          style={{ background: CROSS_FACE_HEX[summary.crossFace] }}
-          title={`${CROSS_FACE_COLOR[summary.crossFace]} cross`}
-        />
-      )}
-      <span className="truncate text-left text-xs text-muted-2">{cases}</span>
+    <span className="mx-2 flex min-w-0 flex-1 flex-col gap-1 text-left" title={summary.steps.map((ms, i) => `${names[i]} ${formatTime(ms)}`).join(" · ")}>
+      <TurnStrip timesMs={solve.moveTimestamps ?? NO_TIMES} totalMs={solve.timeMs} stepsMs={summary.steps} bars={cases ? 26 : 40} className={cn("turn-strip--fine h-5 w-full", cases ? "max-w-44" : "max-w-64")} />
+      {cases && lastLayer && <span className="truncate text-[11px] leading-[14px] text-muted-2">{lastLayer}</span>}
     </span>
   );
 }
+
+const NO_TIMES: number[] = [];
 
 function ManualEntry({ onDone }: { onDone: () => void }) {
   const recordSolve = useSessionStore((s) => s.recordSolve);
@@ -502,7 +491,7 @@ export function SolveList({ solves: solvesProp, limit, hideHeader, view, selecti
     <div className="flex flex-col gap-1">
       {!hideHeader && (
         <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-medium text-muted-2">Solves</span>
+          <span className="text-xs font-medium text-muted-2">{solves.length === 1 ? "1 solve" : `${solves.length} solves`}</span>
           <button
             type="button"
             onClick={() => setManualOpen((o) => !o)}

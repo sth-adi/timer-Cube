@@ -12,7 +12,9 @@ import {
   panel,
   phasePanel,
   sparkPanel,
+  turnsPanel,
   withGlow,
+  type CardTurns,
   type PhaseShare,
 } from "./cardKit";
 import { rgba, type CardFormat } from "./cardLayout";
@@ -33,6 +35,8 @@ export interface ShareCardOptions {
   recent?: (number | null)[];
   /** The average solve split into phases, for the phase bar. */
   phases?: PhaseShare[];
+  /** The best single, turn by turn, when it was a smart-cube solve: drawn in place of the phase bar. */
+  bestTurns?: CardTurns;
   /** Overrides today's date (tests, reproducible exports). */
   date?: Date;
 }
@@ -99,7 +103,7 @@ export function drawShareCard(opts: ShareCardOptions): HTMLCanvasElement {
   const trendOn = hasTrend(series);
   const phases = opts.phases && opts.phases.length >= 2 ? opts.phases : undefined;
   const cells = statCells(opts.stats);
-  const plan = planStatsCard({ format, cells: cells.length, hasTrend: trendOn, hasPhases: !!phases });
+  const plan = planStatsCard({ format, cells: cells.length, hasTrend: trendOn, hasPhases: !!phases || !!opts.bestTurns });
   const portrait = format === "portrait";
   const sans = theme.fontSans;
   const fg = rgba(theme.fg, 1);
@@ -169,7 +173,8 @@ export function drawShareCard(opts: ShareCardOptions): HTMLCanvasElement {
       badge: finite.length ? `Best ${formatTime(Math.min(...finite))}` : undefined,
     });
   }
-  if (plan.phases && phases) phasePanel(card, plan.phases, phases, (ms) => `${(ms / 1000).toFixed(1)}s`);
+  if (plan.phases && opts.bestTurns) turnsPanel(card, plan.phases, opts.bestTurns, `Turning speed in the ${formatTime(opts.bestTurns.totalMs)}`, (ms) => `${(ms / 1000).toFixed(2)}`);
+  else if (plan.phases && phases) phasePanel(card, plan.phases, phases, (ms) => `${(ms / 1000).toFixed(1)}s`);
   if (plan.emblem) emblem(card, plan.emblem);
 
   const date = (opts.date ?? new Date()).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });

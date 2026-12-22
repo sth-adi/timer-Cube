@@ -23,7 +23,7 @@ function targetText(t: AverageTarget): string | null {
  * averages stand, and exactly what the next solve has to be to set a new
  * record — the same records (and the same average rules) as the stats panel.
  */
-export function SessionStrip({ className }: { className?: string }) {
+export function SessionStrip({ className, targets: showTargets = true }: { className?: string; /** What the next solve must be for a record. Off when the live coach below already says it. */ targets?: boolean }) {
   const solves = useSessionStore((s) => s.solves);
   const mine = useMemo(() => normalSolves(solves), [solves]);
   const stats = useMemo(() => computeSessionStats(mine), [mine]);
@@ -33,7 +33,6 @@ export function SessionStrip({ className }: { className?: string }) {
   const recent = mine.slice(-CHIPS);
   const bestMs = stats.best;
   const lines = [
-    targets.single !== null ? `single record: under ${formatTime(targets.single)}` : null,
     ...targets.averages.map(targetText),
   ].filter((l): l is string => l !== null);
 
@@ -75,7 +74,7 @@ export function SessionStrip({ className }: { className?: string }) {
           </span>
         )}
       </div>
-      {lines.length > 0 && (
+      {showTargets && lines.length > 0 && (
         <div className="flex flex-col items-center gap-0.5 border-t border-border pt-1.5" data-testid="session-targets">
           <span className="flex items-center gap-1 text-[11px] font-medium text-muted-2">
             <Target size={11} /> To set a record

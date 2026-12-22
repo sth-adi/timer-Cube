@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { newCube } from "@/lib/cube-engine/engine";
 import { angleBetween, apply, matToQuat, mul, quatToMat, slerpQuat, tokenMatrix, viewerMove } from "@/lib/gyro/orientation";
@@ -127,5 +128,13 @@ describe("reel timeline with a continuous gyro stream", () => {
   it("drives the camera from the stream even when discrete rotations are also present", () => {
     const withBoth = buildReelTimeline("", moves, times, 1000, [{ atMs: 10, token: "x2" }], gyroStream);
     expect(angleBetween(viewAt(withBoth, 1000).view, rotated)).toBeLessThan(1e-4);
+  });
+});
+
+describe("a solve built on another colour", () => {
+  it("gets the same steps as the white one", () => {
+    const sim = JSON.parse(readFileSync("e2e/sim.json", "utf8")) as { scramble: string; solve: string[] };
+    const tl = buildReelTimeline(sim.scramble, sim.solve, sim.solve.map((_, i) => (i + 1) * 100));
+    expect(tl.phases.map((p) => p.label.split(" · ")[0])).toEqual(["Cross", "F2L 1", "F2L 2", "F2L 3", "F2L 4", "OLL", "PLL"]);
   });
 });
